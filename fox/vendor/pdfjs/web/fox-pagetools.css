@@ -1,0 +1,125 @@
+/* Squelch's page tools panel (not part of pdf.js). Colours come from the viewer's own theme. */
+.foxPtToggle {
+  font: message-box;
+  color: var(--main-color);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 2px;
+  padding: 0 8px;
+  height: calc(var(--toolbar-height) - 8px);
+  margin-block: 4px;
+  cursor: pointer;
+}
+.foxPtToggle:hover { background: var(--button-hover-color); }
+.foxPtToggle:focus-visible { outline: 2px solid Highlight; outline-offset: 1px; }
+.foxPtToggle[aria-expanded="true"] { background: var(--button-hover-color); border-color: var(--main-color); }
+
+.foxPageTools {
+  position: absolute;
+  inset-block: var(--toolbar-height) 0;
+  inset-inline-start: 0;
+  width: 320px;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  box-sizing: border-box;
+  overflow: hidden;
+  font: message-box;
+  color: var(--main-color);
+  background: var(--toolbar-bg-color);
+  box-shadow: inset -1px 0 0 rgb(0 0 0 / 0.25);
+}
+.foxPageTools[hidden] { display: none; }
+body.foxPageToolsOpen #viewerContainer:not(.pdfPresentationMode) { inset-inline-start: 320px; }
+
+.foxPtHeader { display: flex; align-items: center; justify-content: space-between; }
+.foxPtTitle { margin: 0; font-size: 1.1em; }
+.foxPtActions { display: flex; flex-direction: column; gap: 6px; flex: none; max-height: 45%; overflow: auto; }
+.foxPtGroup { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.foxPtButton, .foxPageTools select, .foxPtNumber {
+  font: message-box;
+  color: var(--main-color);
+  background: var(--field-bg-color);
+  border: 1px solid color-mix(in srgb, var(--main-color) 40%, transparent);
+  border-radius: 3px;
+  padding: 3px 7px;
+  min-height: 26px;
+  box-sizing: border-box;
+}
+.foxPtButton { cursor: pointer; }
+.foxPtButton:hover:not(:disabled) { background: var(--button-hover-color); }
+.foxPtButton:disabled { opacity: 0.5; cursor: default; }
+.foxPtButton:focus-visible, .foxPageTools select:focus-visible, .foxPtNumber:focus-visible, .foxPtItem:focus-visible {
+  outline: 2px solid Highlight;
+  outline-offset: 1px;
+}
+.foxPtPrimary { font-weight: 600; }
+.foxPageTools.foxPtDirty .foxPtPrimary:not(:disabled) { background: Highlight; color: HighlightText; border-color: Highlight; }
+.foxPtNumber { width: 4.5em; }
+.foxPtLabel { font-size: 0.95em; }
+.foxPtHelp { font-size: 0.85em; opacity: 0.85; margin: 0; }
+.foxPtStatus { margin: 0; min-height: 1.3em; font-size: 0.95em; }
+.foxPtApplyRow { display: flex; }
+
+.foxPtList {
+  list-style: none;
+  margin: 0;
+  padding: 6px;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
+  gap: 10px;
+  align-content: start;
+  flex: 1 1 auto;
+  min-height: 120px;
+  overflow-y: auto;
+  background: var(--body-bg-color);
+  border-radius: 3px;
+}
+.foxPtItem {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 4px 4px;
+  border: 2px solid transparent;
+  border-radius: 4px;
+  cursor: grab;
+  user-select: none;
+  contain: layout paint;
+}
+.foxPtItem[aria-selected="true"] { border-color: Highlight; background: color-mix(in srgb, Highlight 18%, transparent); }
+.foxPtDragging { opacity: 0.45; }
+.foxPtDropBefore::before, .foxPtDropAfter::after {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  width: 4px;
+  background: Highlight;
+  border-radius: 2px;
+}
+.foxPtDropBefore::before { inset-inline-start: -7px; }
+.foxPtDropAfter::after { inset-inline-end: -7px; }
+.foxPtCanvas {
+  max-width: 100%;
+  background: #fff;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.4);
+  min-height: 60px;
+  min-width: 46px;
+}
+.foxPtPending .foxPtCanvas { background: color-mix(in srgb, var(--main-color) 12%, #fff); }
+.foxPtNumberLabel { font-size: 0.9em; }
+
+@media (forced-colors: active) {
+  .foxPtItem[aria-selected="true"] { border-color: Highlight; background: transparent; }
+}
+
+/* Motion is only added for people who haven't asked for less of it. */
+@media (prefers-reduced-motion: no-preference) {
+  .foxPtItem { transition: border-color 120ms ease, background-color 120ms ease, opacity 120ms ease; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .foxPtItem, .foxPtButton, .foxPtToggle { transition: none; }
+}

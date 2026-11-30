@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src http: https:; form-action 'none'; base-uri 'none'">
+    <title>Page not available</title>
+    <link rel="stylesheet" href="theme.css">
+    <link rel="stylesheet" href="error.css">
+  </head>
+  <body>
+    <main>
+      <img class="logo" src="../assets/squelch.png" alt="">
+      <h1 id="title">Page not available</h1>
+      <p id="message"></p>
+      <p id="address"></p>
+      <ul id="hints"></ul>
+      <p id="retry-status" aria-live="polite"></p>
+      <div class="actions">
+        <button id="retry" type="button" class="primary">Try again</button>
+        <button id="back" type="button">Go back</button>
+        <a id="search" hidden></a>
+        <a id="archive" hidden>Open an archived copy</a>
+      </div>
+      <details id="advanced" hidden>
+        <summary>Advanced</summary>
+        <p id="cert-detail"></p>
+        <button id="proceed" type="button" class="danger">Continue to this site (unsafe)</button>
+      </details>
+    </main>
+    <script type="module" src="error.mjs"></script>
+  </body>
+</html>

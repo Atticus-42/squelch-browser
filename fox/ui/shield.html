@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; img-src 'self' data:">
+  <title>Squelch Privacy report</title>
+  <link rel="stylesheet" href="app.css">
+  <link rel="stylesheet" href="downloads.css">
+  <link rel="stylesheet" href="shield.css">
+</head>
+<body class="manager">
+  <header class="bar"><img src="../assets/squelch-bolt.svg" alt="" class="logo"><h1>Privacy report</h1><button id="reset" type="button">Reset statistics</button></header>
+  <main id="report">
+    <section class="intro" aria-labelledby="report-title"><p class="eyebrow">Squelch Shield</p><h2 id="report-title">Your browsing, better protected.</h2><p>Blocked requests and observed cookie banner closures, counted on this device. Private browsing never adds to this report.</p><p id="status" role="status" aria-live="polite"></p></section>
+    <section id="totals" aria-label="Protection totals"></section>
+    <p class="note">Estimates assume 50 KiB and 10 milliseconds saved per blocked network request. Actual request sizes and loading times vary; parallel requests mean this is not measured page-load time. Cookie banner closures are excluded from these estimates. Fingerprinting attempts and cosmetic hiding are not measured.</p>
+    <section class="panel" aria-labelledby="activity-title"><h2 id="activity-title">The last 14 days</h2><p>Network requests blocked each day. The table below contains the same values and category totals.</p><svg id="activity" viewBox="0 0 840 220" role="img" aria-labelledby="chart-title chart-description"><title id="chart-title">Blocked requests over the last 14 days</title><desc id="chart-description">Daily counts are listed in the following table.</desc></svg><details><summary>Show daily counts</summary><div class="table-scroll"><table><caption>Daily protection counts</caption><thead><tr><th scope="col">Date</th><th scope="col">Trackers</th><th scope="col">Ads</th><th scope="col">Consent requests</th><th scope="col">Total requests</th><th scope="col">Banners closed</th></tr></thead><tbody id="daily"></tbody></table></div></details></section>
+    <section class="panel" aria-labelledby="domains-title"><h2 id="domains-title">Top blocked tracker domains</h2><p>All-time counts. No record of the sites you visited is stored here.</p><ol id="domains"></ol></section>
+  </main>
+  <dialog id="reset-dialog" aria-labelledby="reset-title" aria-describedby="reset-detail"><form method="dialog"><h2 id="reset-title">Reset privacy statistics?</h2><p id="reset-detail">This clears all saved daily totals and tracker-domain counts on this device. Protection settings and current-page counts stay as they are.</p><footer><button value="cancel" autofocus>Cancel</button><button value="reset" id="confirm-reset">Reset statistics</button></footer></form></dialog>
+  <script type="module" src="shield.mjs"></script>
+</body>
+</html>

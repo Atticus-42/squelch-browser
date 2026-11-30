@@ -1,0 +1,103 @@
+// Recently visited sites arrive in the URL hash from the main process; this page has no other data source.
+function readRecent() {
+  try {
+    const data = JSON.parse(decodeURIComponent(location.hash.slice(1)));
+    return (Array.isArray(data?.recent) ? data.recent : []).filter(item => {
+      try { return ["http:", "https:"].includes(new URL(item.url).protocol); } catch { return false; }
+    }).slice(0, 100);
+  } catch {
+    return [];
+  }
+}
+
+function tick() {
+  const now = new Date();
+  document.querySelector("#clock").textContent = now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  const hour = now.getHours();
+  document.querySelector("#greeting").textContent =
+    `${hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening"} · ${now.toLocaleDateString([], { weekday: "long", month: "long", day: "numeric" })}`;
+}
+
+const recent = readRecent();
+const form = document.querySelector("#search");
+const input = form.querySelector("input");
+const list = document.querySelector("#suggestions");
+let matches = [];
+let selected = -1;
+
+function shortUrl(url) {
+  return url.replace(/^https?:\/\/(www\.)?/u, "").replace(/\/$/u, "");
+}
+
+function render() {
+  list.hidden = !matches.length;
+  input.setAttribute("aria-expanded", String(matches.length > 0));
+  if (selected >= 0 && matches[selected]) input.setAttribute("aria-activedescendant", `recent-${selected}`);
+  else input.removeAttribute("aria-activedescendant");
+  list.replaceChildren(...matches.map((item, index) => {
+    const row = document.createElement("li");
+    row.id = `recent-${index}`;
+    row.setAttribute("role", "option");
+    row.setAttribute("aria-selected", String(index === selected));
+    const title = document.createElement("span");
+    title.className = "title";
+    title.textContent = item.title || shortUrl(item.url);
+    const url = document.createElement("span");
+    url.className = "url";
+    url.textContent = shortUrl(item.url);
+    row.append(title, url);
+    row.addEventListener("mousedown", event => {
+      event.preventDefault();
+      location.href = item.url;
+    });
+    return row;
+  }));
+}
+
+input.addEventListener("input", () => {
+  const words = input.value.toLowerCase().trim().split(/\s+/u).filter(Boolean);
+  matches = words.length
+    ? recent.filter(item => words.every(word => `${shortUrl(item.url)} ${item.title}`.toLowerCase().includes(word))).slice(0, 6)
+    : [];
+  selected = -1;
+  render();
+});
+input.addEventListener("keydown", event => {
+  if ((event.key === "ArrowDown" || event.key === "ArrowUp") && matches.length) {
+    event.preventDefault();
+    const step = event.key === "ArrowDown" ? 1 : -1;
+    selected = (selected + step + matches.length + 1) % (matches.length + 1);
+    if (selected === matches.length) selected = -1;
+    render();
+  } else if (event.key === "Escape") {
+    matches = [];
+    render();
+  }
+});
+input.addEventListener("blur", () => { matches = []; render(); });
+// The search engine chosen in Settings, also passed in the URL hash ("%s" marks the words).
+function searchTemplate() {
+  try {
+    const template = JSON.parse(decodeURIComponent(location.hash.slice(1)))?.search;
+    return typeof template === "string" && /^https:\/\/[^\s]+%s/u.test(template) ? template : null;
+  } catch {
+    return null;
+  }
+}
+
+form.addEventListener("submit", event => {
+  if (selected >= 0 && matches[selected]) {
+    event.preventDefault();
+    location.href = matches[selected].url;
+    return;
+  }
+  const template = searchTemplate();
+  const words = input.value.trim();
+  if (template && words) {
+    event.preventDefault();
+    location.href = template.replace("%s", encodeURIComponent(words));
+  }
+});
+
+tick();
+setInterval(tick, 10_000);

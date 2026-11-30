@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; img-src 'self' data:">
+    <title>Welcome to Squelch</title>
+    <link rel="stylesheet" href="theme.css">
+    <link rel="stylesheet" href="welcome.css">
+    <script type="module" src="welcome.mjs"></script>
+  </head>
+  <body>
+    <header class="topbar"><span class="wordmark"><img src="../assets/squelch.png" alt="">Squelch</span><button id="skip-tour" type="button">Skip tour</button></header>
+    <main>
+      <aside aria-label="Tour progress">
+        <p class="eyebrow">Make yourself at home</p>
+        <h1>A browser,<br>your way.</h1>
+        <p class="intro">A few small choices for a calmer everyday browse. Change any of them later in Settings.</p>
+        <ol id="steps"><li aria-current="step">Look</li><li>Bring your stuff</li><li>Privacy</li><li>Search engine</li></ol>
+        <progress id="progress" max="4" value="0" aria-label="Setup progress"></progress>
+        <p id="step-label">Step 1 of 4</p>
+      </aside>
+      <div class="card">
+        <section data-step="0" aria-labelledby="look-title">
+          <p class="eyebrow">01 / Look</p><h2 id="look-title" tabindex="-1">Set the mood.</h2><p>Pick a look that feels like home.</p>
+          <fieldset><legend>Appearance</legend><div class="choices" id="themes">
+            <label><input type="radio" name="theme" value="light">Light</label>
+            <label><input type="radio" name="theme" value="dark">Dark</label>
+            <label><input type="radio" name="theme" value="system">System</label>
+          </div></fieldset>
+          <label class="field" for="accent">Accent colour<select id="accent"></select></label>
+          <p class="note">Your look updates as you choose.</p>
+        </section>
+        <section data-step="1" aria-labelledby="import-title" hidden>
+          <p class="eyebrow">02 / Bring your stuff</p><h2 id="import-title" tabindex="-1">Keep your favourites.</h2><p>Bring bookmarks and history from Chrome or Edge, or bookmarks from Firefox.</p>
+          <label class="field" for="source">Import from<select id="source"></select></label>
+          <p id="source-help" class="note"></p>
+          <fieldset id="import-options"><legend>Bring along</legend><label class="check"><input id="import-bookmarks" type="checkbox" checked>Bookmarks</label><label class="check"><input id="import-history" type="checkbox" checked>History</label><label class="check"><input id="import-preferences" type="checkbox" checked>Preferences (page zoom)</label></fieldset>
+          <button id="import" type="button">Import now</button>
+          <p id="import-status" role="status"></p>
+          <p class="note">Importing copies your data. Your other browser stays as it is.</p>
+        </section>
+        <section data-step="2" aria-labelledby="privacy-title" hidden>
+          <p class="eyebrow">03 / Privacy</p><h2 id="privacy-title" tabindex="-1">A little more peace.</h2><p>Choose how Squelch protects your browsing.</p>
+          <fieldset><legend>Protection level</legend><div class="choices privacy-choices">
+            <label><input type="radio" name="privacy" value="balanced">Balanced<span>Everyday protection</span></label>
+            <label><input type="radio" name="privacy" value="strict">Strict<span>Extra fingerprint protection</span></label>
+          </div></fieldset>
+          <table><caption>What each level changes</caption><thead><tr><th scope="col">Protection</th><th scope="col">Balanced</th><th scope="col">Strict</th></tr></thead><tbody>
+            <tr><th scope="row">Ad and tracker blocking</th><td>On</td><td>On</td></tr>
+            <tr><th scope="row">Remove tracking from links</th><td>On</td><td>On</td></tr>
+            <tr><th scope="row">Hide cookie banners / request rejection</th><td>On</td><td>On</td></tr>
+            <tr><th scope="row">HTTPS-only connections</th><td>On</td><td>On</td></tr>
+            <tr><th scope="row">Global Privacy Control signal</th><td>On</td><td>On</td></tr>
+            <tr><th scope="row">Fingerprint protection</th><td>Off</td><td>On</td></tr>
+          </tbody></table>
+          <p class="note">Strict can affect some site features. Cookie rejection depends on the site; existing site exceptions are kept. Changes apply when you next load a page.</p>
+        </section>
+        <section data-step="3" aria-labelledby="search-title" hidden>
+          <p class="eyebrow">04 / Search engine</p><h2 id="search-title" tabindex="-1">Follow your curiosity.</h2><p>Choose where searches from the address bar go.</p>
+          <label class="field" for="engine">Default search engine<select id="engine"></select></label>
+          <p class="note">Your search keywords stay just as you left them.</p>
+        </section>
+        <section data-step="4" aria-labelledby="finish-title" hidden>
+          <p class="eyebrow">Ready when you are</p><h2 id="finish-title" tabindex="-1">Room to explore.</h2><p>A few useful ways to get around.</p>
+          <dl id="shortcuts"></dl>
+          <p class="note">For two pages side by side, open the command bar and choose Split view.</p>
+          <button id="start" type="button" class="primary">Start browsing</button>
+        </section>
+        <p id="status" role="alert"></p>
+        <footer><button id="back" type="button" disabled>Back</button><button id="skip-step" type="button">Skip this step</button><button id="next" type="button" class="primary">Next</button></footer>
+      </div>
+    </main>
+  </body>
+</html>

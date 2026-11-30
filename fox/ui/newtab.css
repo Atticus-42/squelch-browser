@@ -1,0 +1,16 @@
+:root { font: 14px "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; color: var(--fox-text); }
+html, body { min-height: 100%; margin: 0; }
+html { background: radial-gradient(circle at 50% 0%, color-mix(in srgb, var(--fox-orange) 12%, var(--fox-bg)) 0%, var(--fox-bg) 58%); }
+main { max-width: 680px; margin: 0 auto; padding: 16vh 24px 40px; text-align: center; }
+.logo { width: 56px; height: 56px; }
+#clock { margin: 14px 0 0; font-size: 56px; font-weight: 300; letter-spacing: -1px; font-variant-numeric: tabular-nums; }
+#greeting { margin: 2px 0 26px; color: var(--fox-muted); font-size: 15px; }
+#search { position: relative; }
+#search input { width: 100%; height: 48px; padding: 0 22px; border: 1px solid var(--fox-border); border-radius: 24px; background: var(--fox-input); color: var(--fox-text); font: inherit; font-size: 16px; outline: none; box-shadow: 0 6px 24px color-mix(in srgb, #000 12%, transparent); }
+#search input:focus { border-color: var(--fox-orange); box-shadow: 0 0 0 3px color-mix(in srgb, var(--fox-orange) 22%, transparent); }
+#suggestions { position: absolute; left: 0; right: 0; top: 54px; margin: 0; padding: 6px; list-style: none; text-align: left; border: 1px solid var(--fox-border); border-radius: 16px; background: var(--fox-panel); box-shadow: var(--fox-shadow); }
+#suggestions[hidden] { display: none; }
+#suggestions li { display: flex; gap: 10px; padding: 9px 14px; border-radius: 10px; cursor: pointer; }
+#suggestions li:hover, #suggestions li[aria-selected="true"] { background: var(--fox-surface-hover); }
+#suggestions .title { flex: 0 1 auto; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+#suggestions .url { flex: 1 1 0; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--fox-faint); }

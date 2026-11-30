@@ -1,0 +1,11 @@
+pdf.js 6.3.289 (Apache License 2.0, see LICENSE), the generic viewer from
+https://github.com/mozilla/pdf.js/releases/tag/v6.3.289 (pdfjs-6.3.289-dist.zip).
+
+Fox's changes:
+- web/fox-pdf.js (Fox's own file): viewer options (signature, comment and highlight tools on,
+  a module worker for file:// pages) and foxOpenPdf(), which receives the document from Fox.
+- web/viewer.html: one added <script src="fox-pdf.js"> line before pdf.mjs.
+- Removed source maps, the sample PDF (compressed.tracemonkey-pldi-09.pdf) and the debugger.
+- web/fox-pagetools.mjs, fox-pagetools.css, fox-page-ops.mjs (Squelch own files): the Pages panel.
+- web/viewer.html: also a stylesheet link and a module script for the page tools.
+- ../pdf-lib/ holds the browser build of pdf-lib 1.17.1 (MIT) the page tools use.

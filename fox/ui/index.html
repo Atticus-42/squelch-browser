@@ -1,0 +1,289 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' https: http: data:; style-src 'self'">
+    <title>Squelch Browser</title>
+    <link rel="stylesheet" href="app.css">
+    <link rel="stylesheet" href="shield-popover.css">
+    <link rel="stylesheet" href="boosts.css">
+    <link rel="stylesheet" href="coding-tools.css">
+  </head>
+  <body class="horizontal">
+    <svg width="0" height="0" aria-hidden="true" class="sprite">
+      <symbol id="i-back" viewBox="0 0 24 24"><path d="M19 12H5M11 6l-6 6 6 6"/></symbol>
+      <symbol id="i-forward" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
+      <symbol id="i-reload" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.34-5.66M20 4v5h-5"/></symbol>
+      <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+      <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></symbol>
+      <symbol id="i-puzzle" viewBox="0 0 24 24"><path d="M9.5 4.5a2 2 0 0 1 4 0V6H17a1 1 0 0 1 1 1v3.5h1.5a2 2 0 0 1 0 4H18V18a1 1 0 0 1-1 1h-3.5v-1.5a2 2 0 0 0-4 0V19H6a1 1 0 0 1-1-1v-3.5h1.5a2 2 0 0 0 0-4H5V7a1 1 0 0 1 1-1h3.5z"/></symbol>
+      <symbol id="i-factcheck" viewBox="0 0 24 24"><path d="M12 3.5l7 2.8v5.4c0 4.3-2.9 7.5-7 8.8-4.1-1.3-7-4.5-7-8.8V6.3z"/><path d="M8.8 12.2l2.2 2.2 4.3-4.6"/></symbol>
+      <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4.5 7h15M4.5 12h15M4.5 17h15"/></symbol>
+      <symbol id="i-mask" viewBox="0 0 24 24"><path d="M3 10.5c0-1.4 1.2-2.5 2.6-2.4 2 .1 4 .9 6.4.9s4.4-.8 6.4-.9c1.4-.1 2.6 1 2.6 2.4 0 3.4-2.4 6-5.2 6-1.6 0-2.7-1.2-3.8-1.2s-2.2 1.2-3.8 1.2C5.4 16.5 3 13.9 3 10.5z"/><circle cx="8" cy="11.5" r="1.2"/><circle cx="16" cy="11.5" r="1.2"/></symbol>
+      <symbol id="i-speaker" viewBox="0 0 24 24"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/></symbol>
+      <symbol id="i-muted" viewBox="0 0 24 24"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M16 9.5l5 5M21 9.5l-5 5"/></symbol>
+      <symbol id="i-music" viewBox="0 0 24 24"><path d="M9 18V6l11-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/></symbol>
+      <symbol id="i-translate" viewBox="0 0 24 24"><path d="M4 5h9M8.5 3v2M6 5c.6 3.2 2.6 6 6 7.5M11 5c-.8 3.4-3.3 6.4-7 8"/><path d="M13 20l4-9 4 9M14.5 17h5"/></symbol>
+      <symbol id="i-key" viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="M11 12l8-8M16 7l2.5 2.5M14 9l2 2"/></symbol>
+      <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></symbol>
+      <symbol id="i-star" viewBox="0 0 24 24"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8L3.5 9.7l5.9-.9z"/></symbol>
+      <symbol id="i-command" viewBox="0 0 24 24"><path d="M9 6a3 3 0 1 0-3 3h12a3 3 0 1 0-3-3v12a3 3 0 1 0 3-3H6a3 3 0 1 0 3 3z"/></symbol>
+      <symbol id="i-up" viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"/></symbol>
+      <symbol id="i-down" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol>
+      <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+      <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 19h14"/></symbol>
+      <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2h7a2 2 0 0 1 2 2v7.5a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/></symbol>
+      <symbol id="i-timer" viewBox="0 0 24 24"><circle cx="12" cy="14" r="7.5"/><path d="M9 2h6M12 2v4M18 6l2-2M12 10v4l2.5 1.5"/></symbol>
+      <symbol id="i-pause" viewBox="0 0 24 24"><path d="M9 6v12M15 6v12"/></symbol>
+      <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.5v13l10-6.5z"/></symbol>
+      <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.5 2.6 2.5 14.4 0 17M12 3.5c-2.5 2.6-2.5 14.4 0 17"/></symbol>
+      <symbol id="i-paintbrush" viewBox="0 0 24 24"><path d="M14 5l5-2 2 2-2 5-7 7-5-5zM7 13c-4 0-1 6-5 7 6 2 10-1 9-5"/></symbol>
+      <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3.5l7 2.8v5.4c0 4.3-2.9 7.5-7 8.8-4.1-1.3-7-4.5-7-8.8V6.3z"/></symbol>
+      <symbol id="i-book" viewBox="0 0 24 24"><path d="M4 5.5A1.5 1.5 0 0 1 5.5 4H11v15H5.5A1.5 1.5 0 0 1 4 17.5zM20 5.5A1.5 1.5 0 0 0 18.5 4H13v15h5.5a1.5 1.5 0 0 0 1.5-1.5z"/></symbol>
+      <symbol id="i-split" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M12 4.5v15"/></symbol>
+      <symbol id="i-layers" viewBox="0 0 24 24"><path d="M12 4l8.5 4.5L12 13 3.5 8.5z"/><path d="M3.5 12.5L12 17l8.5-4.5"/></symbol>
+      <symbol id="i-video" viewBox="0 0 24 24"><rect x="3.5" y="6" width="12.5" height="12" rx="2"/><path d="M16 10.5l4.5-2.5v8l-4.5-2.5"/></symbol>
+      <symbol id="i-sidebar" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M9.5 4.5v15"/></symbol>
+      <symbol id="i-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></symbol>
+      <symbol id="i-more" viewBox="0 0 24 24"><circle cx="6" cy="12" r="1.1"/><circle cx="12" cy="12" r="1.1"/><circle cx="18" cy="12" r="1.1"/></symbol>
+    </svg>
+    <header id="tabbar">
+      <span id="brand-wrap"><button id="brand" type="button" aria-haspopup="menu" aria-label="Squelch menu"><img src="../assets/squelch-bolt.svg" alt=""></button></span>
+      <button id="workspace-button" type="button" aria-label="Workspaces"><svg class="i"><use href="#i-layers"/></svg><span id="workspace-name">Personal</span></button>
+      <button id="new-tab" class="icon" aria-label="New tab"><svg class="i"><use href="#i-plus"/></svg><span class="label">New tab</span></button>
+      <nav id="tabs" role="tablist" aria-label="Tabs" aria-orientation="horizontal"></nav>
+      <button id="sidebar-collapse" class="icon" type="button" aria-label="Collapse sidebar"><svg class="i"><use href="#i-sidebar"/></svg></button>
+    </header>
+    <section class="toolbar" aria-label="Browser toolbar">
+      <button id="back" class="icon" aria-label="Back"><svg class="i"><use href="#i-back"/></svg></button>
+      <button id="forward" class="icon" aria-label="Forward"><svg class="i"><use href="#i-forward"/></svg></button>
+      <button id="reload" class="icon" aria-label="Reload"><svg class="i"><use href="#i-reload"/></svg></button>
+      <form id="address-form">
+        <button id="shield" class="icon" type="button" aria-label="Page protections" aria-haspopup="dialog" aria-controls="shield-dialog" aria-expanded="false" hidden><svg class="i"><use href="#i-shield"/></svg><span id="shield-count"></span></button>
+        <svg id="address-icon" class="i" aria-hidden="true"><use href="#i-search"/></svg>
+        <span class="address-field">
+          <input id="address" type="text" spellcheck="false" autocomplete="off" placeholder="Search or enter address" aria-label="Address" role="combobox" aria-autocomplete="both" aria-haspopup="listbox" aria-expanded="false" aria-controls="suggestions">
+          <span id="address-display" aria-hidden="true"></span>
+        </span>
+        <span class="omni-actions">
+          <button id="zoom-badge" type="button" hidden>100%</button>
+          <button id="extension-add-button" type="button" hidden><svg class="i"><use href="#i-puzzle"/></svg><span>Add to Squelch</span></button>
+          <button id="translate-button" class="icon" type="button" aria-label="Translate this page" hidden><svg class="i"><use href="#i-translate"/></svg></button>
+          <button id="login-button" class="icon" type="button" aria-label="Saved passwords" hidden><svg class="i"><use href="#i-key"/></svg></button>
+          <button id="factcheck-button" class="icon" type="button" aria-label="Fact-check this page" hidden><svg class="i"><use href="#i-factcheck"/></svg></button>
+          <button id="reader-button" class="icon" type="button" aria-label="Reader view" hidden><svg class="i"><use href="#i-book"/></svg></button>
+          <button id="boosts-button" class="icon" type="button" aria-label="Customize this site" title="Customize this site" aria-haspopup="dialog" aria-expanded="false" aria-controls="boosts-panel" hidden><svg class="i"><use href="#i-paintbrush"/></svg></button>
+          <button id="page-tools-button" class="icon" type="button" aria-label="Page tools" aria-haspopup="menu" aria-expanded="false" aria-controls="page-tools-menu" hidden><svg class="i"><use href="#i-more"/></svg></button>
+          <button id="bookmark-toggle" class="icon" type="button" aria-label="Bookmark this page"><svg class="i"><use href="#i-star"/></svg></button>
+        </span>
+      </form>
+      <button id="coding-tools-badge" type="button" hidden><svg class="i"><use href="#i-command"/></svg><span>Coding tools can control Squelch</span></button>
+      <button id="focus-button" type="button" aria-label="Focus sessions" aria-haspopup="menu">
+        <span class="focus-clock"><svg class="focus-progress" viewBox="0 0 32 32" aria-hidden="true"><circle class="focus-track" cx="16" cy="16" r="14"/><circle id="focus-ring" cx="16" cy="16" r="14" pathLength="100" stroke-dasharray="0 100"/></svg><svg class="i" aria-hidden="true"><use href="#i-timer"/></svg></span>
+        <span id="focus-minutes" hidden></span>
+      </button>
+      <button id="sound-button" class="icon" type="button" aria-label="Media playing in your tabs" hidden><svg class="i"><use href="#i-music"/></svg></button>
+      <button id="media-button" class="icon" aria-label="Download video" hidden><svg class="i"><use href="#i-video"/></svg><span id="media-count"></span></button>
+      <button id="downloads-button" class="icon" aria-label="Downloads" hidden><span class="ring"></span><svg class="i"><use href="#i-download"/></svg><span id="downloads-count"></span></button>
+      <span id="extension-actions"></span>
+      <button id="extensions-button" class="icon" type="button" aria-label="Extensions" aria-haspopup="menu"><svg class="i"><use href="#i-puzzle"/></svg></button>
+      <button id="split-button" class="icon" type="button" aria-label="Exit split view" hidden><svg class="i"><use href="#i-split"/></svg></button>
+      <div id="toast" role="status" aria-live="polite"></div>
+    </section>
+    <nav id="bookmark-bar" aria-label="Bookmarks"></nav>
+    <div id="autohide-edge" aria-hidden="true" hidden></div>
+    <div id="permission-bar" role="alertdialog" aria-live="assertive" hidden>
+      <svg class="i" aria-hidden="true"><use href="#i-lock"/></svg>
+      <span id="permission-text"></span>
+      <label class="remember"><input id="permission-remember" type="checkbox"> Always for this site</label>
+      <button id="permission-allow" type="button">Allow</button>
+      <button id="permission-block" type="button">Block</button>
+    </div>
+    <div id="popup-bar" role="status" aria-live="polite" hidden>
+      <svg class="i" aria-hidden="true"><use href="#i-shield"/></svg>
+      <span id="popup-text">Squelch blocked a pop-up</span>
+      <button id="popup-once" type="button">Allow once</button>
+      <button id="popup-always" type="button"></button>
+      <button id="popup-close" class="icon" type="button" aria-label="Dismiss"><svg class="i"><use href="#i-close"/></svg></button>
+    </div>
+    <div id="debugger-bar" role="alert" hidden>
+      <svg class="i" aria-hidden="true"><use href="#i-command"/></svg>
+      <span id="debugger-text"></span>
+      <button id="debugger-cancel" type="button">Cancel</button>
+    </div>
+    <div id="login-bar" role="alertdialog" aria-live="polite" hidden>
+      <svg class="i" aria-hidden="true"><use href="#i-key"/></svg>
+      <span id="login-text"></span>
+      <input id="login-username" type="text" spellcheck="false" autocomplete="off" aria-label="Username to save" hidden>
+      <code id="login-password" hidden></code>
+      <button id="login-primary" type="button"></button>
+      <button id="login-never" type="button" hidden>Never for this site</button>
+      <button id="login-close" class="icon" type="button" aria-label="Not now"><svg class="i"><use href="#i-close"/></svg></button>
+    </div>
+    <div id="translate-bar" role="status" aria-live="polite" hidden>
+      <svg class="i" aria-hidden="true"><use href="#i-translate"/></svg>
+      <span id="translate-text"></span>
+      <span id="translate-progress" hidden><span></span></span>
+      <label id="translate-target-label" hidden>to <select id="translate-target" aria-label="Translate to"></select></label>
+      <button id="translate-primary" type="button"></button>
+      <button id="translate-secondary" type="button" hidden></button>
+      <button id="translate-never-lang" type="button" hidden></button>
+      <button id="translate-never-site" type="button" hidden>Never for this site</button>
+      <label id="translate-always-label" class="remember" hidden><input id="translate-always" type="checkbox"> <span></span></label>
+      <button id="translate-close" class="icon" type="button" aria-label="Close"><svg class="i"><use href="#i-close"/></svg></button>
+    </div>
+    <div id="find-bar" role="search" hidden>
+      <input id="find-input" type="text" spellcheck="false" autocomplete="off" placeholder="Find in page" aria-label="Find in page">
+      <span id="find-count" aria-live="polite"></span>
+      <button id="find-prev" class="icon" type="button" aria-label="Previous match"><svg class="i"><use href="#i-up"/></svg></button>
+      <button id="find-next" class="icon" type="button" aria-label="Next match"><svg class="i"><use href="#i-down"/></svg></button>
+      <button id="find-close" class="icon" type="button" aria-label="Close find bar"><svg class="i"><use href="#i-close"/></svg></button>
+    </div>
+    <ul id="suggestions" role="listbox" aria-label="Suggestions" hidden></ul>
+    <div id="page-tools-layer" hidden>
+      <div id="page-tools-menu" role="menu" aria-label="Page tools"></div>
+    </div>
+    <div id="downloads-layer" hidden>
+      <section id="downloads-panel" aria-label="Downloads">
+        <header><h2>Downloads</h2><span class="header-actions"><button id="downloads-manager" type="button">Manager</button><button id="downloads-folder" class="icon" type="button" aria-label="Open Downloads folder"><svg class="i"><use href="#i-folder"/></svg></button></span></header>
+        <ul id="downloads-list"></ul>
+        <footer><button id="downloads-clear" type="button">Clear list</button></footer>
+      </section>
+    </div>
+    <div id="boosts-layer" hidden>
+      <section id="boosts-panel" role="dialog" aria-modal="true" aria-labelledby="boosts-title" aria-describedby="boosts-site">
+        <header><div><h2 id="boosts-title">Customize this site</h2><span id="boosts-site"></span></div><button id="boosts-close" class="icon" type="button" aria-label="Close customizations"><svg class="i"><use href="#i-close"/></svg></button></header>
+        <label class="boosts-toggle"><input id="boosts-enabled" type="checkbox"> Customizations on for this site</label>
+        <fieldset id="boosts-controls" aria-label="Site customizations">
+          <div class="boosts-row"><h3>Zap</h3><button id="boosts-clear" type="button">Clear all</button></div>
+          <button id="boosts-zap" type="button">Zap elements</button>
+          <p>Pick elements to hide. Press Esc to stop. Tab and Enter also work.</p>
+          <ul id="boosts-zaps" aria-label="Hidden elements"></ul>
+          <h3>Look</h3>
+          <label>Font<select id="boosts-font"><option value="default">Site default</option><option value="sans">Sans</option><option value="serif">Serif</option><option value="mono">Mono</option><option value="readable">Readable</option></select></label>
+          <label>Text size<input id="boosts-size" type="range" min="90" max="130" step="5" value="100"><output id="boosts-size-value" for="boosts-size">100%</output></label>
+          <label>Colours<select id="boosts-colors"><option value="default">Site default</option><option value="dark">Soft dark</option><option value="sepia">Sepia</option><option value="contrast">High contrast</option></select></label>
+          <label for="boosts-css">Custom CSS</label>
+          <textarea id="boosts-css" rows="3" maxlength="10000" spellcheck="false" aria-describedby="boosts-css-hint boosts-count"></textarea>
+          <div id="boosts-count">0 / 10,000</div>
+          <p id="boosts-css-hint">Applied live. CSS containing resource links or imports is not applied.</p>
+        </fieldset>
+        <p id="boosts-status" role="status"></p>
+        <footer><span>Saved for all pages on this site.</span><button id="boosts-reset" type="button">Reset site</button></footer>
+      </section>
+    </div>
+    <div id="sound-layer" hidden>
+      <section id="sound-panel" aria-label="Media playing in your tabs">
+        <header><h2>Playing in your tabs</h2></header>
+        <ul id="sound-list"></ul>
+      </section>
+    </div>
+    <div id="tab-preview" hidden><img id="tab-preview-image" alt=""><div id="tab-preview-text"><strong id="tab-preview-title"></strong><span id="tab-preview-host"></span></div></div>
+    <div id="media-layer" hidden>
+      <section id="media-panel" aria-label="Videos on this page">
+        <header><h2>Download video</h2></header>
+        <div id="video-finder">
+          <div id="video-found" hidden><img id="video-thumb" alt=""><div><strong id="video-title"></strong><span id="video-meta"></span></div></div>
+          <div id="video-choices"></div>
+          <p id="video-status"></p>
+        </div>
+        <h3 id="media-played-title">Played on this page</h3>
+        <ul id="media-list"></ul>
+      </section>
+    </div>
+    <div id="peek-layer" hidden>
+      <section id="peek-card" role="dialog" aria-modal="true" aria-label="Peek preview">
+        <header id="peek-header">
+          <img id="peek-icon" alt="" hidden>
+          <div id="peek-label"><strong id="peek-title"></strong><span id="peek-domain"></span></div>
+          <button id="peek-tab" type="button">Open as tab</button>
+          <button id="peek-split" type="button">Open in split view</button>
+          <button id="peek-close" class="icon" type="button" aria-label="Close Peek"><svg class="i"><use href="#i-close"/></svg></button>
+        </header>
+        <div id="peek-content" aria-label="Preview page. Press F6 to move between the page and preview controls.">
+          <img id="peek-snapshot" alt="" hidden>
+        </div>
+      </section>
+    </div>
+    <div id="palette" hidden>
+      <div id="palette-panel" role="dialog" aria-label="Command bar">
+        <input id="palette-input" role="combobox" aria-controls="palette-results" aria-autocomplete="list" aria-expanded="false" aria-describedby="palette-hint" type="text" spellcheck="false" autocomplete="off" placeholder="Search tabs, bookmarks, and actions — or type an address" aria-label="Command bar search">
+        <ul id="palette-results" role="listbox" aria-label="Results"></ul>
+        <p id="palette-hint">↑↓ to move · Enter to open · Esc to close</p>
+      </div>
+    </div>
+    <nav id="panel-bar" aria-label="Web panels" hidden>
+      <div id="panel-buttons"></div>
+      <button id="panel-add" class="icon" type="button" aria-label="Add a web panel"><svg class="i"><use href="#i-plus"/></svg></button>
+    </nav>
+    <div id="panel-header" hidden>
+      <button id="panel-back" class="icon" type="button" aria-label="Back"><svg class="i"><use href="#i-back"/></svg></button>
+      <button id="panel-reload" class="icon" type="button" aria-label="Reload"><svg class="i"><use href="#i-reload"/></svg></button>
+      <span id="panel-title"></span>
+      <button id="panel-more" type="button" aria-label="Panel options">⋯</button>
+      <button id="panel-close" class="icon" type="button" aria-label="Close panel"><svg class="i"><use href="#i-close"/></svg></button>
+    </div>
+    <div id="panel-picker-layer" hidden>
+      <section id="panel-picker" aria-label="Add a web panel">
+        <header><h2>Add a web panel</h2><p>Keep a site open beside your tabs — chats keep arriving while you browse.</p></header>
+        <div id="panel-suggestions"></div>
+        <form id="panel-custom"><input id="panel-url" type="text" placeholder="Or type an address, e.g. web.telegram.org" aria-label="Panel address"><button type="submit">Add</button></form>
+      </section>
+    </div>
+    <div id="shot" hidden>
+      <div id="shot-select">
+        <img id="shot-frozen" alt="">
+        <div id="shot-box" hidden></div>
+        <div id="shot-bar" class="shot-bar" role="toolbar" aria-label="Screenshot">
+          <span>Drag to capture an area, or</span>
+          <button id="shot-visible" type="button">Visible area</button>
+          <button id="shot-full" type="button">Full page</button>
+          <button id="shot-cancel" type="button">Cancel</button>
+        </div>
+      </div>
+      <div id="shot-edit" hidden>
+        <div class="shot-bar" role="toolbar" aria-label="Screenshot editor">
+          <button id="shot-pen" type="button" class="tool" aria-pressed="false" title="Draw">Pen</button>
+          <button id="shot-marker" type="button" class="tool" aria-pressed="false" title="Highlight">Highlighter</button>
+          <button id="shot-undo" type="button" disabled>Undo</button>
+          <span class="spacer"></span>
+          <span id="shot-size"></span>
+          <button id="shot-copy" type="button" class="primary">Copy</button>
+          <button id="shot-save" type="button">Save</button>
+          <button id="shot-save-as" type="button">Save as…</button>
+          <button id="shot-close" type="button" aria-label="Close screenshot">Close</button>
+        </div>
+        <div id="shot-canvas-wrap"><canvas id="shot-canvas"></canvas></div>
+      </div>
+    </div>
+    <div id="shield-layer" hidden>
+      <section id="shield-dialog" role="dialog" aria-modal="true" aria-labelledby="shield-title">
+        <header><div><p>Squelch Shield</p><h2 id="shield-title"></h2></div><button id="shield-close" type="button" aria-label="Close protections">Close</button></header>
+        <button id="shield-toggle" type="button" role="switch" aria-checked="true">Protections on for this site</button>
+        <button id="shield-popups" type="button" role="switch" aria-checked="false" hidden>Allow pop-ups on this site</button>
+        <p id="shield-status"></p>
+        <dl id="shield-categories"></dl>
+        <h3>Blocked third-party domains</h3>
+        <ol id="shield-domains"></ol>
+        <p id="shield-connection"></p>
+        <p id="shield-signals"></p>
+        <p class="shield-note">Counts include observed events only. Fingerprinting attempts are not measured. Cosmetic hiding is not counted.</p>
+        <div id="shield-clear-section" hidden>
+          <button id="shield-clear" type="button" disabled>Clear this site's data</button>
+          <div id="shield-clear-confirm" hidden>
+            <p class="shield-clear-prompt">Clear cookies and storage for this site?</p>
+            <div class="shield-clear-actions">
+              <button id="shield-clear-yes" type="button" class="danger" disabled>Clear data</button>
+              <button id="shield-clear-cancel" type="button" disabled>Cancel</button>
+            </div>
+          </div>
+          <p class="shield-note">Signs you out of this site and removes its cookies, storage and cache. Other sites are not touched.</p>
+        </div>
+        <a id="shield-report" href="shield.html">See your privacy report</a>
+      </section>
+    </div>
+    <script type="module" src="app.mjs"></script>
+    <script type="module" src="coding-tools.mjs"></script>
+  </body>
+</html>

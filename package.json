@@ -1,0 +1,26 @@
+{
+  "name": "squelch-browser",
+  "version": "0.1.0",
+  "license": "GPL-3.0-only",
+  "type": "module",
+  "main": "fox/main.mjs",
+  "scripts": {
+    "test": "node --test",
+    "fox": "electron fox/main.mjs",
+    "package:fox:win32-x64": "node scripts/package-fox.mjs",
+    "install:fox": "node scripts/install-fox.mjs"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "dependencies": {
+    "electron-chrome-extensions": "^4.9.0",
+    "pdf-lib": "^1.17.1",
+    "tldts": "^7.4.13"
+  },
+  "devDependencies": {
+    "@electron/packager": "20.3.0",
+    "electron": "^44.4.5",
+    "jsdom": "^30.1.0"
+  }
+}

@@ -1,0 +1,119 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { packageFox } from './package-fox.mjs';
+
+async function createProject(t) {
+  const projectRoot = await mkdtemp(path.join(os.tmpdir(), 'fox-package-test-'));
+  const electronDirectory = path.join(projectRoot, 'node_modules', 'electron');
+  await mkdir(electronDirectory, { recursive: true });
+  await writeFile(path.join(electronDirectory, 'package.json'), JSON.stringify({ version: '44.4.5' }));
+  t.after(() => rm(projectRoot, { recursive: true, force: true }));
+  return projectRoot;
+}
+
+test('forwards the installed Electron version and returns Packager’s exact output path', async (t) => {
+  const projectRoot = await createProject(t);
+  const expectedPath = path.join(projectRoot, 'dist', 'Squelch Browser-win32-x64');
+  let receivedOptions;
+  let validatedPath;
+
+  const result = await packageFox({
+    projectRoot,
+    validate: async (bundlePath) => { validatedPath = bundlePath; },
+    packager: async (options) => {
+      receivedOptions = options;
+      return [expectedPath];
+    },
+  });
+
+  assert.equal(receivedOptions.electronVersion, '44.4.5');
+  assert.equal(receivedOptions.platform, 'win32');
+  assert.equal(receivedOptions.arch, 'x64');
+  assert.equal(result, expectedPath);
+  assert.equal(validatedPath, expectedPath);
+});
+
+test('rejects an output path outside the dedicated Squelch bundle directory', async (t) => {
+  const projectRoot = await createProject(t);
+  let called = false;
+
+  await assert.rejects(
+    packageFox({
+      projectRoot,
+      packager: async () => {
+        called = true;
+        return [path.join(projectRoot, 'dist', 'unexpected-output')];
+      },
+    }),
+    /unexpected output path/i,
+  );
+  assert.equal(called, true);
+});
+
+test('rejects ambiguous results instead of claiming a successful package', async (t) => {
+  const projectRoot = await createProject(t);
+
+  await assert.rejects(
+    packageFox({ projectRoot, packager: async () => [] }),
+    /exactly one output/i,
+  );
+});
+
+test('copies the installer scripts next to Squelch Browser.exe', async (t) => {
+  const { copyInstaller } = await import('./package-fox.mjs');
+  const projectRoot = await createProject(t);
+  await mkdir(path.join(projectRoot, 'scripts', 'installer'), { recursive: true });
+  await writeFile(path.join(projectRoot, 'scripts', 'installer', 'Install-Fox.ps1'), 'install');
+  const output = path.join(projectRoot, 'dist', 'Squelch Browser-win32-x64');
+  assert.deepEqual(await copyInstaller(projectRoot, output), [], 'nothing to do before packaging produced the folder');
+  await mkdir(output, { recursive: true });
+  assert.deepEqual(await copyInstaller(projectRoot, output), ['Install-Fox.ps1']);
+  const { readFile } = await import('node:fs/promises');
+  assert.equal(await readFile(path.join(output, 'Install-Fox.ps1'), 'utf8'), 'install');
+});
+
+test('packaging omits build metadata even when build environment values are set', async t => {
+const { stat } = await import('node:fs/promises');
+const projectRoot = await createProject(t);
+const output = path.join(projectRoot, 'dist', 'Squelch Browser-win32-x64');
+await mkdir(path.join(projectRoot, 'scripts', 'installer'), { recursive: true });
+const values = { FOX_BUILD_COMMIT: 'c'.repeat(40), FOX_BUILD_REPO: 'C:/fixture/source', FOX_BUILD_PREFIX: 'outputs/app' };
+const previous = Object.fromEntries(Object.keys(values).map(key => [key, process.env[key]]));
+t.after(() => { for (const [key, value] of Object.entries(previous)) { if (value === undefined) delete process.env[key]; else process.env[key] = value; } });
+Object.assign(process.env, values);
+await packageFox({ projectRoot, validate: async () => {}, packager: async () => {
+await mkdir(path.join(output, 'resources', 'app', 'fox'), { recursive: true });
+return [output];
+} });
+await assert.rejects(stat(path.join(output, 'resources', 'app', 'fox', 'build-info.json')), { code: 'ENOENT' });
+});
+
+test('the DRM edition uses castLabs Widevine Electron and asks for VMP signing', async () => {
+  const { castlabsVersionFor, signForWidevine } = await import('./package-fox.mjs');
+  const { createFoxPackageOptions, CASTLABS_MIRROR } = await import('./fox-package-config.mjs');
+  assert.equal(await castlabsVersionFor('44.4.5', ['v44.0.0+wvcus', 'v44.1.0+wvcus', 'v45.0.0-alpha.3+wvcus', 'v43.5.0+wvcus']), '44.1.0+wvcus');
+  await assert.rejects(castlabsVersionFor('46.0.0', ['v44.1.0+wvcus']), /no Widevine build of Electron 46/);
+  const options = createFoxPackageOptions({ projectRoot: path.resolve('p'), electronVersion: '44.1.0+wvcus', drm: true });
+  assert.deepEqual(options.download, { mirrorOptions: { mirror: CASTLABS_MIRROR, customDir: 'v{{ version }}' } });
+  assert.equal(createFoxPackageOptions({ projectRoot: path.resolve('p'), electronVersion: '44.4.5' }).download, undefined);
+
+  const calls = [];
+  assert.deepEqual(signForWidevine('C:/out', (command, args) => { calls.push([command, ...args]); return ''; }), { signed: true });
+  assert.deepEqual(calls[0], ['python', '-m', 'castlabs_evs.vmp', 'sign-pkg', 'C:/out']);
+  const missing = signForWidevine('C:/out', () => { throw Object.assign(new Error('x'), { stderr: 'No module named castlabs_evs' }); });
+  assert.deepEqual(missing, { signed: false, reason: 'castLabs EVS is not installed' });
+  const notLoggedIn = signForWidevine('C:/out', () => { throw Object.assign(new Error('x'), { stderr: 'Error: account not configured\nmore' }); });
+  assert.equal(notLoggedIn.signed, false);
+  assert.match(notLoggedIn.reason, /account not configured/);
+});
+
+test("VMP signing that hangs is stopped and reported, not waited on", async () => {
+  const { signForWidevine, SIGN_TIMEOUT_MS } = await import("./package-fox.mjs");
+  assert.ok(SIGN_TIMEOUT_MS > 0 && SIGN_TIMEOUT_MS <= 5 * 60 * 1000);
+  const result = signForWidevine("C:/out", () => { throw Object.assign(new Error("spawnSync python ETIMEDOUT"), { code: "ETIMEDOUT" }); });
+  assert.equal(result.signed, false);
+  assert.match(result.reason, /too long/);
+});

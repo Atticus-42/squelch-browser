@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src https: http: data:; form-action 'none'; base-uri 'none'">
+    <title>Reader view</title>
+    <link rel="stylesheet" href="reader.css">
+  </head>
+  <body class="theme-dark">
+    <nav class="controls" aria-label="Reader controls">
+      <button id="exit" type="button">← Exit reader view</button>
+      <span class="spacer"></span>
+      <button id="smaller" type="button" aria-label="Smaller text">A−</button>
+      <button id="larger" type="button" aria-label="Larger text">A+</button>
+      <select id="theme" aria-label="Reader theme">
+        <option value="dark">Dark</option>
+        <option value="sepia">Sepia</option>
+        <option value="light">Light</option>
+      </select>
+    </nav>
+    <article>
+      <p id="meta"></p>
+      <h1 id="title">Loading…</h1>
+      <p id="byline"></p>
+      <div id="content"></div>
+    </article>
+    <script type="module" src="reader.mjs"></script>
+  </body>
+</html>

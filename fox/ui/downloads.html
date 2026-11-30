@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; img-src 'self' data:">
+    <title>Squelch Browser Downloads</title>
+    <link rel="stylesheet" href="app.css">
+    <link rel="stylesheet" href="downloads.css">
+  </head>
+  <body class="manager">
+    <header class="bar">
+      <img src="../assets/squelch-bolt.svg" alt="" class="logo">
+      <h1>Downloads</h1>
+      <form id="add-form">
+        <input id="add-url" type="url" placeholder="Paste or drop a link to download" autocomplete="off" aria-label="Link to download">
+        <button type="submit" class="primary">Download</button>
+        <button id="add-later" type="button" title="Add to the queue without starting">Later</button>
+      </form>
+    </header>
+    <nav class="toolbar-row" aria-label="Download controls">
+      <button id="resume-all" type="button">Resume all</button>
+      <button id="pause-all" type="button">Pause all</button>
+      <button id="start-queue" type="button">Start queue</button>
+      <button id="clear-finished" type="button">Clear finished</button>
+      <span class="spacer"></span>
+      <label>Speed limit <select id="speed-limit"></select></label>
+      <label>Connections <select id="connections"></select></label>
+      <label>At once <select id="max-concurrent"></select></label>
+      <button id="open-folder" type="button">Open folder</button>
+      <button id="toggle-options" type="button" aria-expanded="false" aria-controls="options">Options</button>
+    </nav>
+    <section id="options" hidden>
+      <div class="option-group">
+        <h2>Schedule</h2>
+        <label class="check"><input id="schedule-enabled" type="checkbox"> Start the queue every day at <input id="schedule-time" type="time" aria-label="Daily queue start time"></label>
+        <label>When all downloads finish <select id="after-all"></select></label>
+      </div>
+      <div class="option-group">
+        <h2>Saving</h2>
+        <label class="check"><input id="sort-by-type" type="checkbox"> Sort into folders by type (Videos, Music, Documents, Compressed, Programs, Images)</label>
+        <label class="check"><input id="take-over" type="checkbox"> Download with Squelch's accelerator when a site starts a download</label>
+        <label class="check"><input id="clipboard" type="checkbox"> Offer to download file links I copy</label>
+      </div>
+      <div class="option-group">
+        <h2>Site folders</h2>
+        <p>Downloads from these sites always go to their folder.</p>
+        <ul id="site-folders"></ul>
+        <div class="row"><input id="rule-site" type="text" placeholder="site, e.g. github.com" aria-label="Site"><button id="add-rule" type="button">Choose folder…</button></div>
+      </div>
+    </section>
+    <main>
+      <aside id="filters" aria-label="Filters"></aside>
+      <section class="list">
+        <table>
+          <thead><tr><th class="name">Name</th><th>Size</th><th class="progress-col">Progress</th><th>Speed</th><th>Time left</th><th>Status</th><th class="actions-col"></th></tr></thead>
+          <tbody id="rows"></tbody>
+        </table>
+        <p id="empty" hidden>Nothing here yet. Paste a link above, drop one onto this window, or right-click a page and choose “Download all links…”.</p>
+      </section>
+    </main>
+    <div id="batch" hidden>
+      <section class="dialog" role="dialog" aria-modal="true" aria-labelledby="batch-title">
+        <header>
+          <h2 id="batch-title">Download from this page</h2>
+          <p id="batch-page"></p>
+        </header>
+        <div class="row">
+          <input id="batch-filter" type="search" placeholder="Filter by name or text" aria-label="Filter links">
+          <div id="batch-types" class="chips"></div>
+        </div>
+        <label class="check"><input id="batch-all" type="checkbox"> Select all shown</label>
+        <ul id="batch-list"></ul>
+        <p id="batch-empty" role="status" hidden></p>
+        <footer>
+          <span id="batch-count"></span>
+          <button id="batch-cancel" type="button">Cancel</button>
+          <button id="batch-later" type="button">Add to queue</button>
+          <button id="batch-download" type="button" class="primary">Download selected</button>
+        </footer>
+      </section>
+    </div>
+    <script type="module" src="downloads.mjs"></script>
+  </body>
+</html>

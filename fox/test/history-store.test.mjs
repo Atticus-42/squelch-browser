@@ -1,0 +1,110 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { createHistoryStore } from "../history-store.mjs";
+
+async function tempFile(t) {
+  const dir = await mkdtemp(join(tmpdir(), "fox-history-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  return join(dir, "history.json");
+}
+
+function store(filePath, clock = { now: 1_000_000_000 }) {
+  return createHistoryStore({ filePath, now: () => clock.now, setTimer: () => 1, clearTimer() {} });
+}
+
+test("records only web pages and suggests matches ranked by visits and recency", async t => {
+  const filePath = await tempFile(t);
+  const clock = { now: 10 * 86_400_000 };
+  const history = store(filePath, clock);
+  assert.equal(history.record("javascript:alert(1)"), false);
+  assert.equal(history.record("file:///c:/secret.txt"), false);
+  history.record("https://github.com/", "GitHub");
+  history.record("https://github.com/", "GitHub");
+  history.record("https://docs.github.com/en", "GitHub Docs");
+  history.record("https://example.com/git-guide", "A git guide");
+  history.record("https://duckduckgo.com/?q=git", "git at DuckDuckGo");
+
+  assert.deepEqual(history.suggest("git").map(item => item.url), [
+    "https://github.com/", "https://docs.github.com/en", "https://example.com/git-guide"
+  ]);
+  assert.deepEqual(history.suggest("github docs").map(item => item.title), ["GitHub Docs"]);
+  assert.deepEqual(history.suggest("   "), []);
+  assert.equal(history.suggest("git", 1).length, 1);
+});
+
+test("persists, reloads, updates titles, and clears history", async t => {
+  const filePath = await tempFile(t);
+  const history = store(filePath);
+  history.record("https://fox.example/", "");
+  history.setTitle("https://fox.example/", "Squelch Example");
+  assert.equal(history.flush(), true);
+  const saved = JSON.parse(await readFile(filePath, "utf8"));
+  assert.equal(saved.entries[0].title, "Squelch Example");
+
+  const reloaded = store(filePath);
+  assert.deepEqual(reloaded.suggest("fox"), [{ url: "https://fox.example/", title: "Squelch Example" }]);
+  reloaded.clear();
+  assert.equal(reloaded.size(), 0);
+  assert.deepEqual(JSON.parse(await readFile(filePath, "utf8")).entries, []);
+});
+
+test("merges history imported from another browser", async t => {
+  const history = store(await tempFile(t));
+  history.record("https://github.com/", "GitHub");
+  const added = history.importEntries([
+    { url: "https://github.com/", title: "Old title", visits: 4, lastVisit: 5 },
+    { url: "https://news.example/", title: "News", visits: 2, lastVisit: 7 },
+    { url: "javascript:alert(1)", visits: 1, lastVisit: 1 }
+  ]);
+  assert.equal(added, 1);
+  assert.equal(history.size(), 2);
+  assert.equal(history.suggest("github")[0].title, "GitHub");
+  assert.equal(history.suggest("news")[0].url, "https://news.example/");
+});
+
+test("lists visits by time, deletes a time range, and forgets whole sites", async t => {
+  const clock = { now: 1_000_000 };
+  const history = store(await tempFile(t), clock);
+  history.record("https://news.example/", "News");
+  clock.now = 2_000_000;
+  history.record("https://mail.example/inbox", "Inbox");
+  clock.now = 3_000_000;
+  history.record("https://news.example/", "News");
+  history.record("https://docs.sub.news.example/a", "Docs");
+
+  const all = history.timeline();
+  assert.deepEqual(all.visits.map(visit => [visit.title, visit.time]), [["News", 3_000_000], ["Docs", 3_000_000], ["Inbox", 2_000_000], ["News", 1_000_000]]);
+  assert.equal(all.more, false);
+  const page = history.timeline({ limit: 2 });
+  assert.equal(page.more, true);
+  assert.deepEqual(history.timeline({ before: 2_000_000 }).visits.map(visit => visit.time), [1_000_000]);
+  assert.deepEqual(history.timeline({ query: "inbox" }).visits.map(visit => visit.url), ["https://mail.example/inbox"]);
+
+  assert.equal(history.removeRange(2_500_000), 2);
+  assert.deepEqual(history.timeline().visits.map(visit => visit.title), ["Inbox", "News"]);
+  assert.equal(history.suggest("news")[0].url, "https://news.example/");
+
+  history.record("https://docs.sub.news.example/b", "More docs");
+  assert.equal(history.forgetSite("news.example"), 2);
+  assert.deepEqual(history.timeline().visits.map(visit => visit.title), ["Inbox"]);
+  assert.equal(history.removeUrls(["https://mail.example/inbox"]), 1);
+  assert.equal(history.size(), 0);
+});
+
+test("sync merges are idempotent: the same entry twice doesn't add visits", async t => {
+  const history = store(await tempFile(t));
+  history.record("https://github.com/", "GitHub");
+  const [mine] = history.exportEntries();
+  const merged = { url: "https://github.com/", title: "GitHub", visits: 3, lastVisit: mine.lastVisit + 5, times: [...mine.times, mine.lastVisit + 5] };
+  assert.equal(history.mergeEntries([merged, { url: "javascript:alert(1)" }]), 1);
+  assert.equal(history.mergeEntries([merged]), 1);
+  const [after] = history.exportEntries();
+  assert.equal(after.visits, 3);
+  assert.deepEqual(after.times, merged.times);
+  assert.equal(history.has("https://github.com/"), true);
+  assert.equal(history.has("https://nope.example/"), false);
+});

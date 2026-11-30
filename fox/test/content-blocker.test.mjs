@@ -1,0 +1,175 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { ANNOYANCE_LISTS, FILTER_LISTS, createBlocker, createFilterListStore, looksLikeFilterList, parseFilterList, siteOf } from "../content-blocker.mjs";
+
+test("siteOf uses private public suffixes while preserving local hosts and ports", () => {
+  for (const [host, site] of [
+    ["app.alice.github.io", "alice.github.io"], ["ALICE.VERCEL.APP.", "alice.vercel.app"],
+    ["alice.blogspot.com", "alice.blogspot.com"], ["www.example.com.au", "example.com.au"],
+    ["localhost", "localhost"], ["intranet", "intranet"], ["127.0.0.1", "127.0.0.1"],
+    ["[::1]", "[::1]"], ["www.example.com:8080", "www.example.com:8080"],
+    ["a.b.ck", "a.b.ck"], ["www.ck", "www.ck"], ["co.uk", "co.uk"], ["", ""]
+  ]) assert.equal(siteOf(host), site, host);
+});
+
+const LIST = `[Adblock Plus 2.0]
+! Title: test list
+||ads.example^
+||tracker.example^$third-party
+||cdn.adnetwork.example^$script,image
+||scoped.example^$domain=news.example
+||path.example/ads/*
+example.com##.banner
+@@||good.tracker.example^
+||UPPER.Example^
+`;
+
+test("parses host rules and exceptions, skipping cosmetic, path, and site-scoped rules", () => {
+  const { hosts, exceptions } = parseFilterList(LIST);
+  assert.deepEqual([...hosts].sort(), ["ads.example", "cdn.adnetwork.example", "tracker.example", "upper.example"]);
+  assert.deepEqual([...exceptions], ["good.tracker.example"]);
+});
+
+test("groups hosts into sites, including two-part country domains", () => {
+  assert.equal(siteOf("www.bbc.co.uk"), "bbc.co.uk");
+  assert.equal(siteOf("a.b.example.com"), "example.com");
+  assert.equal(siteOf("localhost"), "localhost");
+  assert.equal(siteOf("127.0.0.1"), "127.0.0.1");
+});
+
+test("blocks only third-party requests to listed hosts, never pages or exceptions", () => {
+  const blocker = createBlocker(parseFilterList(LIST));
+  const page = "https://news.site/article";
+  assert.equal(blocker.shouldBlock({ url: "https://ads.example/x.js", pageUrl: page, resourceType: "script" }), true);
+  assert.equal(blocker.shouldBlock({ url: "https://img.ads.example/p.gif", pageUrl: page, resourceType: "image" }), true, "subdomains of listed hosts");
+  assert.equal(blocker.shouldBlock({ url: "https://tracker.example/t", pageUrl: page, resourceType: "xhr" }), true);
+  assert.equal(blocker.shouldBlock({ url: "https://good.tracker.example/t", pageUrl: page, resourceType: "xhr" }), false, "exception wins");
+  assert.equal(blocker.shouldBlock({ url: "https://ads.example/", pageUrl: page, resourceType: "mainFrame" }), false, "never block navigation");
+  assert.equal(blocker.shouldBlock({ url: "https://ads.example/x.js", pageUrl: "https://www.ads.example/", resourceType: "script" }), false, "first party");
+  assert.equal(blocker.shouldBlock({ url: "https://news.site/a.js", pageUrl: page, resourceType: "script" }), false);
+  assert.equal(blocker.shouldBlock({ url: "not a url", pageUrl: page, resourceType: "script" }), false);
+});
+
+test("downloads lists, rejects non-list responses, and loads from the cache", async t => {
+  const directory = await mkdtemp(join(tmpdir(), "fox-lists-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const lists = [{ name: "one", url: "https://lists.example/one.txt" }, { name: "two", url: "https://lists.example/two.txt" }];
+  const bodies = { "https://lists.example/one.txt": LIST, "https://lists.example/two.txt": "<html>captive portal</html>" };
+  const store = createFilterListStore({ directory, lists, fetchImpl: async url => ({ ok: true, text: async () => bodies[url] }) });
+
+  assert.equal(await store.load(), null);
+  assert.equal(await store.needsUpdate(), true);
+  assert.equal(await store.update(), true);
+  const blocker = await store.load();
+  assert.equal(blocker.size, 4);
+
+  const offline = createFilterListStore({ directory, lists, fetchImpl: async () => { throw new Error("offline"); } });
+  assert.equal(await offline.update(), false);
+  assert.equal((await offline.load()).size, 4, "cached copy still used");
+});
+
+test("builds element-hiding CSS from generic and site rules, honouring exceptions", () => {
+  const { cosmetic } = parseFilterList(`[Adblock Plus 2.0]
+##.ad-banner
+###sponsored
+news.example##.promo-box
+~other.example##.not-supported
+example.com##div:has-text(Advertisement)
+##+js(set-constant, x, 1)
+news.example#@#.ad-banner
+#@#.harmless
+##.harmless
+example.com#?#.procedural`);
+  const blocker = createBlocker({ cosmetic });
+  assert.equal(blocker.cosmeticSize, 2, "generic: .ad-banner and #sponsored; .harmless excepted everywhere");
+  const general = blocker.cosmeticCss("www.site.example");
+  assert.equal(general, ".ad-banner{display:none!important}\n#sponsored{display:none!important}");
+  const news = blocker.cosmeticCss("www.news.example");
+  assert.doesNotMatch(news, /\.ad-banner/u, "site exception removes a generic rule there");
+  assert.match(news, /\.promo-box/u);
+  assert.doesNotMatch(general + news, /has-text|\+js|not-supported|procedural|harmless/u);
+});
+
+test("uBlock Origin syntax this blocker can't apply is skipped safely, never thrown or applied wrongly", () => {
+  const text = `! Title: uBlock filters
+! Version: 2026.1
+||ads.example^
+||tracker.example^$third-party,important
+||redirected.example^$redirect=noopjs
+||params.example^$removeparam=utm_source
+||scoped.example^$script,domain=news.example
+||csp.example^$csp=script-src 'none'
+||badfilter.example^$badfilter
+||popup.example^$popup
+||denied.example^$denyallow=cdn.example
+||header.example^$header=via:1.1 google
+@@||fine.example^$script
+@@||unbreak.example^$ghide
+@@||unbreak.example/path/*$xhr
+/banner/*/ad.js$script
+||pathrule.example/ads/*
+example.com##+js(abort-on-property-read, x)
+example.com##^script:has-text(adblock)
+example.com##.panel:has-text(Advertisement)
+example.com##.box:matches-css(display: block)
+example.com##.box:remove()
+example.com##.box:style(color: red)
+example.com##.box:upward(2)
+example.com##:xpath(//div)
+example.com#?#.procedural
+example.com#$#.rule { display: none }
+example.com#%#//scriptlet("abort-on-property-read", "x")
+example.com#@#+js()
+example.com##.plain-ad
+##.generic-ad
+google.*##.entity-rule
+~skip.example##.negated
+##.has-css:not(.nested)
+##a[href*="x"]:not(:has-text(sponsor))
+##.with-brace{color:red}`;
+  const { hosts, exceptions, cosmetic } = parseFilterList(text);
+  assert.deepEqual([...hosts].sort(), ["ads.example", "tracker.example"], "only plain host rules with options it understands");
+  assert.deepEqual([...exceptions].sort(), ["fine.example"]);
+  assert.deepEqual([...cosmetic.generic].sort(), [".generic-ad", ".has-css:not(.nested)"]);
+  assert.deepEqual([...(cosmetic.specific.get("example.com") ?? [])], [".plain-ad"]);
+  assert.equal(cosmetic.exceptions.size, 0, "a scriptlet exception is not a selector exception");
+  const css = createBlocker({ cosmetic }).cosmeticCss("example.com");
+  assert.doesNotMatch(css, /has-text|matches|remove|style\(|upward|xpath|\+js|procedural|scriptlet|brace/u);
+});
+
+test("uBlock Origin lists are part of the list set, download with their own header, and privacy hosts count as trackers", async t => {
+  const directory = await mkdtemp(join(tmpdir(), "fox-lists-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const urls = FILTER_LISTS.map(list => list.url);
+  for (const url of [
+    "https://ublockorigin.github.io/uAssets/filters/filters.txt",
+    "https://ublockorigin.github.io/uAssets/filters/privacy.txt",
+    "https://ublockorigin.github.io/uAssets/filters/badware.txt",
+    "https://ublockorigin.github.io/uAssets/filters/unbreak.txt"
+  ]) assert.ok(urls.includes(url), url);
+  assert.equal(ANNOYANCE_LISTS[0].url, "https://secure.fanboy.co.nz/fanboy-annoyance.txt");
+  assert.equal(looksLikeFilterList("! Title: uBlock filters\n||a.example^\n"), true);
+  assert.equal(looksLikeFilterList("[Adblock Plus 2.0]\n"), true);
+  assert.equal(looksLikeFilterList("<html>Not found</html>"), false);
+  const bodies = {
+    "https://easylist.to/easylist/easylist.txt": "[Adblock Plus 2.0]\n||ads.example^\n",
+    "https://easylist.to/easylist/easyprivacy.txt": "[Adblock Plus 2.0]\n||ep.example^\n",
+    "https://ublockorigin.github.io/uAssets/filters/filters.txt": "! Title: uBlock filters\n||ub.example^\n||redirected.example^$redirect=noopjs\nexample.com##+js(nowebrtc)\n",
+    "https://ublockorigin.github.io/uAssets/filters/privacy.txt": "! Title: uBlock filters - Privacy\n||ubprivacy.example^\n",
+    "https://ublockorigin.github.io/uAssets/filters/badware.txt": "! Title: uBlock filters - Badware risks\n||bad.example^\n",
+    "https://ublockorigin.github.io/uAssets/filters/unbreak.txt": "! Title: uBlock filters - Unbreak\n@@||ub.example^$script\n"
+  };
+  const store = createFilterListStore({ directory, fetchImpl: async url => ({ ok: true, text: async () => bodies[url] ?? "" }) });
+  assert.equal(await store.update(), true);
+  const blocker = await store.load();
+  const request = host => ({ url: `https://${host}/x.js`, pageUrl: "https://news.example/", resourceType: "script" });
+  assert.equal(blocker.shouldBlock(request("bad.example")), true);
+  assert.equal(blocker.shouldBlock(request("redirected.example")), false);
+  assert.equal(blocker.shouldBlock(request("ub.example")), false, "the Unbreak exception wins");
+  assert.equal(blocker.categoryFor(request("ubprivacy.example")), "trackers");
+  assert.equal(blocker.categoryFor(request("ads.example")), "ads");
+});

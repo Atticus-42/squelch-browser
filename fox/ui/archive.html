@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; img-src 'self' data:">
+    <title>Squelch Browser Archived tabs</title>
+    <link rel="stylesheet" href="app.css">
+    <link rel="stylesheet" href="downloads.css">
+    <link rel="stylesheet" href="bookmarks.css">
+    <link rel="stylesheet" href="history.css">
+    <link rel="stylesheet" href="archive.css">
+  </head>
+  <body class="manager">
+    <header class="bar">
+      <img src="../assets/squelch-bolt.svg" alt="" class="logo">
+      <h1>Archived tabs</h1>
+      <input id="search" type="search" placeholder="Search by title, address, workspace or group" autocomplete="off" aria-label="Search archived tabs">
+    </header>
+    <div class="toolbar-row"><span>Kept on this device for 30 days, up to 500 tabs.</span><span class="spacer"></span><span id="summary"></span></div>
+    <main id="archive-main">
+      <p id="status" role="status" aria-live="polite"></p>
+      <div id="timeline"></div>
+      <p id="empty" hidden>No archived tabs yet.</p>
+    </main>
+    <script type="module" src="archive.mjs"></script>
+  </body>
+</html>

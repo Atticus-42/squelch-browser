@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; form-action 'none'; base-uri 'none'">
+    <title>QR code for this page</title>
+    <link rel="stylesheet" href="theme.css">
+    <link rel="stylesheet" href="qr.css">
+  </head>
+  <body>
+    <main>
+      <h1>Open this page on your phone</h1>
+      <p id="hint">Point your phone's camera at the code. It was made on this computer; nothing was sent anywhere.</p>
+      <div id="code" role="img" aria-label="QR code for the page address"></div>
+      <p id="address"></p>
+      <p id="problem" role="alert" hidden></p>
+      <div class="actions"><button id="close" type="button" class="primary">Close</button></div>
+    </main>
+    <script type="module" src="qr.mjs"></script>
+  </body>
+</html>

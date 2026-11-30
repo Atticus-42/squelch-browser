@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; img-src 'self' data:">
+    <title>Squelch Browser Bookmarks</title>
+    <link rel="stylesheet" href="app.css">
+    <link rel="stylesheet" href="downloads.css">
+    <link rel="stylesheet" href="bookmarks.css">
+  </head>
+  <body class="manager">
+    <header class="bar">
+      <img src="../assets/squelch-bolt.svg" alt="" class="logo">
+      <h1>Bookmarks</h1>
+      <input id="search" type="search" placeholder="Search bookmarks by name or address" autocomplete="off" aria-label="Search bookmarks">
+      <button id="open-import" type="button" class="primary">Import</button>
+      <button id="export" type="button">Export</button>
+    </header>
+    <nav class="toolbar-row" aria-label="Bookmark actions">
+      <span id="selection-label">No bookmarks selected</span>
+      <button id="open-selected" type="button" disabled>Open in tabs</button>
+      <label>Move to <select id="move-to" disabled></select></label>
+      <button id="delete-selected" type="button" disabled>Delete</button>
+      <span class="spacer"></span>
+      <span id="folder-actions" hidden>
+        <button id="rename-folder" type="button">Rename folder</button>
+        <button id="delete-folder" type="button">Delete folder</button>
+      </span>
+      <button id="new-folder" type="button">New folder</button>
+      <button id="check-links" type="button" title="Finds bookmarks whose page is gone. Nothing is deleted without you.">Check links</button>
+    </nav>
+    <main>
+      <aside id="filters" aria-label="Folders"></aside>
+      <section class="list">
+        <table>
+          <thead><tr><th class="pick"><input id="select-all" type="checkbox" aria-label="Select all shown"></th><th class="name">Name</th><th>Folder</th><th>Added</th><th>Link</th><th class="actions-col"></th></tr></thead>
+          <tbody id="rows"></tbody>
+        </table>
+        <p id="empty" hidden></p>
+      </section>
+    </main>
+
+    <div id="edit" class="overlay" hidden>
+      <form class="dialog small" role="dialog" aria-modal="true" aria-labelledby="edit-title">
+        <header><h2 id="edit-title">Edit bookmark</h2></header>
+        <label class="field">Name <input id="edit-name" type="text" required maxlength="160"></label>
+        <label class="field">Address <input id="edit-url" type="text" required></label>
+        <label class="field">Folder <input id="edit-folder" type="text" list="folder-list" placeholder="Bookmarks bar"></label>
+        <datalist id="folder-list"></datalist>
+        <p class="hint">Use “/” for folders inside folders, e.g. Work/Docs. Leave empty for the bookmarks bar.</p>
+        <p id="edit-error" class="error" hidden></p>
+        <footer>
+          <span></span>
+          <button id="edit-cancel" type="button">Cancel</button>
+          <button type="submit" class="primary">Save</button>
+        </footer>
+      </form>
+    </div>
+
+    <div id="ask" class="overlay" hidden>
+      <form class="dialog small" role="dialog" aria-modal="true" aria-labelledby="ask-title">
+        <header><h2 id="ask-title"></h2><p id="ask-detail"></p></header>
+        <label class="field" id="ask-field"><span id="ask-label"></span> <input id="ask-input" type="text" maxlength="200"></label>
+        <p id="ask-error" class="error" hidden></p>
+        <footer>
+          <span></span>
+          <button id="ask-cancel" type="button">Cancel</button>
+          <button id="ask-ok" type="submit" class="primary">OK</button>
+        </footer>
+      </form>
+    </div>
+
+    <div id="import" class="overlay" hidden>
+      <section class="dialog small" role="dialog" aria-modal="true" aria-labelledby="import-title">
+        <header>
+          <h2 id="import-title">Import from another browser</h2>
+          <p>Bookmarks you already have are skipped, so importing twice is safe.</p>
+        </header>
+        <ul id="sources"></ul>
+        <div class="row">
+          <label class="check"><input id="import-bookmarks" type="checkbox" checked> Bookmarks</label>
+          <label class="check"><input id="import-history" type="checkbox" checked> History (for address bar suggestions)</label>
+          <label class="check"><input id="import-preferences" type="checkbox" checked> Preferences (page zoom)</label>
+        </div>
+        <p class="hint">Passwords can't be read from Chrome or Edge directly — they're locked to that browser. Export them there (Passwords › Export) and import the file in Squelch Settings › Passwords › Import.</p>
+        <p id="import-status" class="status-line" hidden></p>
+        <footer>
+          <button id="import-file" type="button">From a bookmarks file (.html)…</button>
+          <span></span>
+          <button id="import-cancel" type="button">Close</button>
+          <button id="import-go" type="button" class="primary">Import</button>
+        </footer>
+      </section>
+    </div>
+
+    <div id="toast" role="status" aria-live="polite"></div>
+    <script type="module" src="bookmarks.mjs"></script>
+  </body>
+</html>

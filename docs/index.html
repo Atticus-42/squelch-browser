@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Squelch Browser</title>
+<meta name="description" content="A free, open source Windows browser with ad blocking, on-device translation and toolbars that get out of the way.">
+<link rel="icon" href="squelch-bolt.svg" type="image/svg+xml">
+<style>
+  :root { --bg:#120e0b; --panel:#1d1714; --line:#352b24; --text:#f6efe6; --muted:#c0b1a2; --bolt:#fed504; --ink:#171100; }
+  * { box-sizing:border-box; }
+  html { scroll-behavior:smooth; background:var(--bg); }
+  body { margin:0; background:var(--bg); color:var(--text); font:17px/1.6 "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif; }
+  a { color:var(--bolt); }
+  .wrap { max-width:1080px; margin:0 auto; padding:0 20px; }
+  header { display:flex; align-items:center; gap:12px; padding:22px 0; }
+  header img { width:30px; height:30px; }
+  header b { font-size:18px; }
+  header nav { margin-left:auto; display:flex; gap:20px; }
+  header nav a { color:var(--muted); text-decoration:none; }
+  header nav a:hover { color:var(--text); }
+  .hero { display:grid; grid-template-columns:1.25fr 1fr; gap:32px; align-items:center; padding:48px 0 40px; }
+  h1 { margin:0 0 18px; font:800 clamp(40px,6.4vw,72px)/1.02 "Segoe UI Variable Display","Segoe UI",system-ui,sans-serif; letter-spacing:-.025em; text-wrap:balance; }
+  .lead { margin:0 0 28px; max-width:34em; color:var(--muted); font-size:19px; }
+  .hero > img { width:100%; height:auto; max-width:380px; justify-self:center; }
+  .button { display:inline-block; padding:15px 26px; background:var(--bolt); color:var(--ink); font-weight:700; text-decoration:none; border-radius:4px; }
+  .button:hover { background:#ffe352; }
+  a:focus-visible, summary:focus-visible { outline:3px solid var(--bolt); outline-offset:3px; }
+  .fine { margin:14px 0 0; color:var(--muted); font-size:15px; }
+  .shot { display:block; width:100%; height:auto; border:1px solid var(--line); border-radius:8px; }
+  section { padding:56px 0; }
+  h2 { margin:0 0 22px; font-size:clamp(26px,3.4vw,36px); line-height:1.15; letter-spacing:-.015em; }
+  dl { margin:0; display:grid; grid-template-columns:repeat(2,1fr); column-gap:48px; }
+  dl div { padding:18px 0; border-top:1px solid var(--line); }
+  dt { font-weight:700; }
+  dd { margin:4px 0 0; color:var(--muted); }
+  ol { padding-left:22px; max-width:44em; }
+  li { margin:10px 0; }
+  .note { margin-top:26px; padding:18px 20px; max-width:46em; background:var(--panel); border:1px solid var(--line); border-radius:8px; color:var(--muted); }
+  .note b { color:var(--text); }
+  code { font:14px/1.5 Consolas,monospace; overflow-wrap:anywhere; }
+  footer { padding:28px 0 48px; border-top:1px solid var(--line); color:var(--muted); font-size:15px; }
+  @media (max-width:760px) { .hero, dl { grid-template-columns:1fr; } .hero { padding-top:20px; } .hero > img { grid-row:1; justify-self:start; max-width:150px; } section { padding:40px 0; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header><img src="squelch-bolt.svg" alt=""><b>Squelch Browser</b><nav><a href="#install">Install</a><a href="https://github.com/Atticus-42/squelch-browser">Source</a></nav></header>
+  <main>
+    <div class="hero">
+      <div>
+        <h1>Cut the noise. Keep the web.</h1>
+        <p class="lead">Squelch is a free Windows browser that blocks ads and trackers, translates pages on your own PC, and hides its toolbars when you want the whole screen.</p>
+        <a class="button" href="https://github.com/Atticus-42/squelch-browser/releases/download/v0.1.0/Squelch-Browser-0.1.0-win-x64.zip">Download for Windows</a>
+        <p class="fine">Version 0.1.0, 64-bit, about 160 MB. <a href="#install">How to install</a></p>
+      </div>
+      <img src="squelch.png" width="512" height="512" alt="Squelch logo: a black panther biting a yellow lightning bolt">
+    </div>
+    <img class="shot" src="settings.png" width="1440" height="743" alt="Squelch settings, with theme, accent color and layout choices">
+
+    <section>
+      <h2>What it does</h2>
+      <dl>
+        <div><dt>Blocks ads and trackers</dt><dd>Built in, along with fingerprint protection, HTTPS-only mode and encrypted DNS.</dd></div>
+        <div><dt>Gets out of the way</dt><dd>Press Ctrl+Alt+C and the page fills the window. Point at the top edge to bring the tabs back.</dd></div>
+        <div><dt>Translates on your PC</dt><dd>Uses the same engine as Firefox. Page text is never sent anywhere.</dd></div>
+        <div><dt>Brings your tabs back</dt><dd>Recovers from the last good save, and Back still works after a restart.</dd></div>
+        <div><dt>Edits PDFs</dt><dd>Highlight, draw, comment, fill in forms and sign without another app.</dd></div>
+        <div><dt>Runs Chrome extensions</dt><dd>Many extensions work, though not every Chrome feature is supported.</dd></div>
+        <div><dt>Helps you focus</dt><dd>Focus sessions for when you need to keep your attention on one thing.</dd></div>
+        <div><dt>Keeps your data yours</dt><dd>History stays on your device. Backups are password-protected, and sync uses a folder you choose.</dd></div>
+      </dl>
+    </section>
+
+    <section id="install">
+      <h2>Install</h2>
+      <ol>
+        <li>Download the ZIP, then right-click it and choose <b>Extract All</b>.</li>
+        <li>Open the extracted folder and double-click <b>Install Squelch Browser</b>. No administrator rights needed.</li>
+        <li>Squelch opens, with shortcuts in the Start menu and on the desktop. Remove it any time in Settings &gt; Apps.</li>
+      </ol>
+      <p class="note"><b>Windows may warn you.</b> Squelch isn't code-signed yet, so Windows can show "unknown publisher". To check your download, run <code>Get-FileHash</code> on the ZIP in PowerShell and compare it with:<br><code>956AE4FC10F4F6E8AD7786B8DF4494B5022F7736F0D2B71F9C5857E99B9EC1BE</code></p>
+      <p class="note"><b>Before you switch.</b> This is an early version. It doesn't update itself, so check here for new ones. Streaming services that need DRM, such as Netflix, won't play.</p>
+    </section>
+  </main>
+  <footer>Squelch Browser is free software under GPL-3.0. <a href="https://github.com/Atticus-42/squelch-browser">Source code</a> and <a href="https://github.com/Atticus-42/squelch-browser/blob/main/THIRD-PARTY-NOTICES.md">third-party notices</a>.</footer>
+</div>
+</body>
+</html>

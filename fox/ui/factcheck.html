@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src data:; form-action 'none'; base-uri 'none'">
+    <title>Fact check</title>
+    <link rel="stylesheet" href="theme.css">
+    <link rel="stylesheet" href="factcheck.css">
+  </head>
+  <body>
+    <main>
+      <p id="kicker">Fact check</p>
+      <h1 id="title">Checking…</h1>
+      <p id="source"><a id="source-link" target="_blank" rel="noreferrer"></a></p>
+
+      <section id="progress" aria-live="polite">
+        <span class="spinner" aria-hidden="true"></span>
+        <div><strong id="stage">Starting…</strong><span id="elapsed"></span></div>
+      </section>
+
+      <section id="error" hidden>
+        <p id="error-text"></p>
+        <p><button id="retry" type="button">Try again</button> <button id="open-settings" type="button">Fact check settings</button></p>
+      </section>
+
+      <section id="result" hidden>
+        <div id="overall"><span id="overall-badge"></span><p id="overall-summary"></p></div>
+        <h2>Claims checked</h2>
+        <ol id="claims"></ol>
+        <div id="notes-box" hidden>
+          <h2>Worth knowing</h2>
+          <ul id="notes"></ul>
+        </div>
+        <pre id="raw" hidden></pre>
+        <details id="consulted-box" hidden>
+          <summary>All sources consulted (<span id="consulted-count"></span>)</summary>
+          <ul id="consulted"></ul>
+        </details>
+        <p id="footer"></p>
+        <p><button id="recheck" type="button">Check again</button></p>
+      </section>
+    </main>
+    <script type="module" src="factcheck.mjs"></script>
+  </body>
+</html>

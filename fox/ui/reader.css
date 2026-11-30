@@ -1,0 +1,23 @@
+:root { --size: 19px; color-scheme: dark; }
+body { margin: 0; font: var(--size)/1.65 Georgia, "Iowan Old Style", "Palatino Linotype", serif; transition: background .2s, color .2s; }
+body.theme-dark { background: #1a110b; color: #eadccd; --muted: #a58c77; --link: #ffe45c; --rule: #3a281c; --panel: #261811; }
+body.theme-sepia { background: #f4ecd8; color: #433422; --muted: #8a7358; --link: #b4531a; --rule: #e0d2b3; --panel: #ebe0c6; color-scheme: light; }
+body.theme-light { background: #fdfcfa; color: #1f1a16; --muted: #7a6f66; --link: #7a6200; --rule: #e8e2da; --panel: #f3efe9; color-scheme: light; }
+.controls { position: sticky; top: 0; display: flex; align-items: center; gap: 6px; padding: 10px 16px; background: var(--panel); border-bottom: 1px solid var(--rule); font: 13px "Segoe UI", system-ui, sans-serif; }
+.controls .spacer { flex: 1; }
+.controls button, .controls select { height: 30px; padding: 0 10px; border: 1px solid var(--rule); border-radius: 6px; background: transparent; color: inherit; font: inherit; cursor: pointer; }
+.controls button:hover { border-color: var(--link); }
+article { max-width: 42em; margin: 0 auto; padding: 40px 24px 96px; }
+#meta { margin: 0 0 8px; color: var(--muted); font: 13px "Segoe UI", system-ui, sans-serif; text-transform: uppercase; letter-spacing: .06em; }
+h1 { margin: 0 0 12px; font-size: 2em; line-height: 1.2; }
+#byline { margin: 0 0 32px; color: var(--muted); font-style: italic; }
+#byline:empty { display: none; }
+#content img { max-width: 100%; height: auto; border-radius: 6px; }
+#content figure { margin: 1.5em 0; }
+#content figcaption { color: var(--muted); font-size: .8em; }
+#content a { color: var(--link); }
+#content blockquote { margin: 1.2em 0; padding-left: 1em; border-left: 3px solid var(--link); color: var(--muted); }
+#content pre { overflow-x: auto; padding: 12px; border-radius: 6px; background: var(--panel); font-size: .8em; }
+#content table { border-collapse: collapse; }
+#content td, #content th { padding: 4px 8px; border: 1px solid var(--rule); }
+#content h2, #content h3 { line-height: 1.3; }

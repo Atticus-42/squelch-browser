@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; img-src 'self' data:">
+    <title>Squelch Browser History</title>
+    <link rel="stylesheet" href="app.css">
+    <link rel="stylesheet" href="downloads.css">
+    <link rel="stylesheet" href="bookmarks.css">
+    <link rel="stylesheet" href="history.css">
+  </head>
+  <body class="manager">
+    <header class="bar">
+      <img src="../assets/squelch-bolt.svg" alt="" class="logo">
+      <h1>History</h1>
+      <input id="search" type="search" placeholder="Search history by page title or address" autocomplete="off" aria-label="Search history">
+      <button id="open-clear" type="button" class="primary" title="Ctrl+Shift+Delete">Clear browsing data…</button>
+    </header>
+    <nav class="toolbar-row" aria-label="History actions">
+      <span id="selection-label">No pages selected</span>
+      <button id="open-selected" type="button" disabled>Open in tabs</button>
+      <button id="delete-selected" type="button" disabled>Remove from history</button>
+      <span class="spacer"></span>
+      <span id="summary"></span>
+    </nav>
+    <main>
+      <aside id="filters" aria-label="Views"></aside>
+      <section class="list" id="list">
+        <div id="timeline"></div>
+        <p id="empty" hidden></p>
+        <div class="more-row"><button id="load-more" type="button" hidden>Show older history</button></div>
+      </section>
+    </main>
+
+    <div id="clear" class="overlay" hidden>
+      <form class="dialog small" role="dialog" aria-modal="true" aria-labelledby="clear-title">
+        <header>
+          <h2 id="clear-title">Clear browsing data</h2>
+          <p>Saved passwords and bookmarks are never touched.</p>
+        </header>
+        <label class="field">Time range
+          <select id="clear-range">
+            <option value="hour">Last hour</option>
+            <option value="day">Last 24 hours</option>
+            <option value="week">Last 7 days</option>
+            <option value="month">Last 4 weeks</option>
+            <option value="all">All time</option>
+          </select>
+        </label>
+        <div class="checks-col">
+          <label class="check"><input id="clear-history" type="checkbox" checked> Browsing history</label>
+          <label class="check"><input id="clear-downloads" type="checkbox"> Finished downloads list (files stay on disk)</label>
+          <label class="check"><input id="clear-cookies" type="checkbox"> Cookies and site data — signs you out of most sites (all time, every workspace)</label>
+          <label class="check"><input id="clear-cache" type="checkbox" checked> Cached images and files (all time)</label>
+        </div>
+        <p id="clear-status" class="status-line" hidden></p>
+        <footer>
+          <span></span>
+          <button id="clear-cancel" type="button">Cancel</button>
+          <button type="submit" class="primary">Clear data</button>
+        </footer>
+      </form>
+    </div>
+
+    <div id="ask" class="overlay" hidden>
+      <form class="dialog small" role="dialog" aria-modal="true" aria-labelledby="ask-title">
+        <header><h2 id="ask-title"></h2><p id="ask-detail"></p></header>
+        <footer>
+          <span></span>
+          <button id="ask-cancel" type="button">Cancel</button>
+          <button id="ask-ok" type="submit" class="primary">OK</button>
+        </footer>
+      </form>
+    </div>
+
+    <div id="toast" role="status" aria-live="polite"></div>
+    <script type="module" src="history.mjs"></script>
+  </body>
+</html>

@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; form-action 'none'; base-uri 'none'">
+  <title>Back to focus</title>
+  <link rel="stylesheet" href="theme.css">
+  <link rel="stylesheet" href="focus.css">
+</head>
+<body>
+  <main>
+    <img class="logo" src="../assets/squelch.png" alt="Squelch">
+    <p class="eyebrow">A little space for what matters</p>
+    <h1 id="heading">Back to focus</h1>
+    <p id="site"></p>
+    <p id="remaining" role="status">Your focus session is running.</p>
+    <div class="actions">
+      <button id="back" type="button" class="primary">Go back</button>
+      <button id="allow" type="button" hidden>Allow 5 minutes</button>
+      <button id="continue" type="button" hidden>Continue to site</button>
+    </div>
+    <p id="note">This page can wait. Your attention is yours.</p>
+  </main>
+  <script type="module" src="focus.mjs"></script>
+</body>
+</html>

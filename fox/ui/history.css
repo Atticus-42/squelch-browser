@@ -1,0 +1,22 @@
+#timeline { padding: 4px 16px 12px; }
+.day { margin: 14px 0 4px; padding: 0 6px; font-size: 13px; font-weight: 600; color: var(--fox-orange-light); position: sticky; top: 0; z-index: 1; background: var(--fox-bg); }
+.visit { display: grid; grid-template-columns: 22px 60px 20px minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 5px 6px; border-radius: 6px; }
+.visit:hover { background: var(--fox-panel); }
+.visit.selected { background: color-mix(in srgb, var(--fox-orange) 9%, transparent); }
+.visit input { accent-color: var(--fox-orange); }
+.visit time { color: var(--fox-faint); font-size: 12px; font-variant-numeric: tabular-nums; }
+.visit .letter { width: 18px; height: 18px; border-radius: 4px; display: grid; place-items: center; font-size: 10px; font-weight: 700; color: var(--fox-bg); background: var(--fox-muted); }
+.visit .page { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.visit .page a { color: var(--fox-text); text-decoration: none; }
+.visit .page a:hover { text-decoration: underline; }
+.visit .page small { margin-left: 8px; color: var(--fox-faint); }
+.visit .actions { display: flex; gap: 2px; opacity: 0; }
+.visit:hover .actions, .visit:focus-within .actions { opacity: 1; }
+.visit .actions button { height: 26px; padding: 0 8px; font-size: 12px; color: var(--fox-muted); border: 1px solid transparent; background: transparent; }
+.visit .actions button:hover { border-color: var(--fox-border); color: var(--fox-text); }
+.more-row { display: flex; justify-content: center; padding: 8px 0 24px; }
+#summary { color: var(--fox-faint); }
+.checks-col { display: grid; gap: 8px; padding: 8px 18px; }
+.checks-col .check { display: flex; align-items: center; gap: 8px; color: var(--fox-muted); }
+.checks-col input { accent-color: var(--fox-orange); }
+.field select { height: 32px; }

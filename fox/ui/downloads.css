@@ -1,0 +1,70 @@
+body.manager { display: flex; flex-direction: column; height: 100vh; background: var(--fox-bg); font-size: 13px; overflow: hidden; }
+.bar { display: flex; align-items: center; gap: 12px; padding: 12px 16px; background: var(--fox-chrome); border-bottom: 1px solid var(--fox-border); }
+.bar .logo { width: 28px; height: 28px; }
+.bar h1 { margin: 0; font-size: 18px; font-weight: 600; }
+#add-form { flex: 1; display: flex; gap: 8px; margin-left: 12px; }
+#add-url { flex: 1; height: 34px; padding: 0 14px; border: 1px solid var(--fox-border); border-radius: 17px; background: var(--fox-input); color: var(--fox-text); font: inherit; }
+#add-url:focus { outline: none; border-color: var(--fox-orange); }
+body.dragging #add-url { border-color: var(--fox-orange); box-shadow: 0 0 0 3px color-mix(in srgb, var(--fox-orange) 25%, transparent); }
+button { border: 1px solid var(--fox-border); background: var(--fox-surface); padding: 0 12px; height: 30px; }
+button.primary { background: var(--fox-orange); border-color: var(--fox-orange); color: var(--fox-on-accent); font-weight: 600; }
+button.primary:hover:not(:disabled) { background: var(--fox-orange-light); }
+select, input[type=time], input[type=text], input[type=search] { height: 30px; padding: 0 8px; border: 1px solid var(--fox-border); border-radius: 6px; background: var(--fox-input); color: var(--fox-text); font: inherit; }
+.toolbar-row { display: flex; align-items: center; gap: 8px; padding: 8px 16px; background: var(--fox-surface); border-bottom: 1px solid var(--fox-border); flex-wrap: wrap; }
+.toolbar-row label { display: flex; align-items: center; gap: 6px; color: var(--fox-muted); }
+.spacer { flex: 1; }
+#options { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; padding: 14px 16px; background: var(--fox-panel); border-bottom: 1px solid var(--fox-border); }
+.option-group h2 { margin: 0 0 8px; font-size: 13px; color: var(--fox-orange-light); }
+.option-group label { display: flex; align-items: center; gap: 8px; margin: 6px 0; color: var(--fox-muted); }
+.option-group p { margin: 0 0 6px; color: var(--fox-faint); }
+.option-group ul { margin: 0 0 6px; padding: 0; list-style: none; }
+.option-group li { display: flex; justify-content: space-between; gap: 8px; padding: 3px 0; }
+.check input { accent-color: var(--fox-orange); }
+.row { display: flex; gap: 8px; align-items: center; }
+main { flex: 1; display: flex; min-height: 0; }
+#filters { flex: 0 0 180px; padding: 10px 8px; border-right: 1px solid var(--fox-border); overflow-y: auto; }
+#filters button { display: flex; justify-content: space-between; width: 100%; margin-bottom: 2px; border: 0; background: transparent; color: var(--fox-muted); text-align: left; }
+#filters button.selected { background: var(--fox-surface-hover); color: var(--fox-text); box-shadow: inset 3px 0 0 var(--fox-orange); }
+#filters .count { color: var(--fox-faint); }
+#filters hr { border: 0; border-top: 1px solid var(--fox-border); margin: 8px 4px; }
+.list { flex: 1; overflow: auto; }
+table { width: 100%; border-collapse: collapse; }
+th { position: sticky; top: 0; z-index: 1; padding: 8px 10px; background: var(--fox-panel); color: var(--fox-faint); font-weight: 600; text-align: left; font-size: 12px; white-space: nowrap; border-bottom: 1px solid var(--fox-border); }
+td { padding: 8px 10px; border-bottom: 1px solid color-mix(in srgb, var(--fox-border) 60%, transparent); white-space: nowrap; color: var(--fox-muted); }
+td.name { max-width: 360px; overflow: hidden; text-overflow: ellipsis; color: var(--fox-text); font-weight: 600; }
+td.name small { display: block; font-weight: 400; color: var(--fox-faint); overflow: hidden; text-overflow: ellipsis; }
+tr:hover td { background: var(--fox-panel); }
+.progress-col { width: 22%; }
+.bar-track { height: 6px; border-radius: 3px; background: var(--fox-border); overflow: hidden; }
+.bar-fill { height: 100%; width: calc(var(--progress, 0) * 100%); background: var(--fox-orange); }
+.bar-fill.done { background: var(--fox-ok); }
+.bar-fill.bad { background: var(--fox-danger); }
+.status.failed { color: var(--fox-danger); }
+.status.expired { color: var(--fox-warn); font-weight: 600; }
+tr.expired td.name { box-shadow: inset 3px 0 0 var(--fox-warn); }
+td.actions button.primary { border-color: var(--fox-orange); background: var(--fox-orange); color: var(--fox-on-accent); }
+td.actions button.primary:hover { color: var(--fox-on-accent); background: var(--fox-orange-light); }
+.status.completed { color: var(--fox-ok); }
+.actions-col { width: 170px; }
+td.actions { text-align: right; }
+td.actions button { height: 26px; padding: 0 8px; margin-left: 2px; font-size: 12px; border-color: transparent; background: transparent; color: var(--fox-muted); }
+td.actions button:hover { border-color: var(--fox-border); color: var(--fox-text); }
+#empty { margin: 60px auto; max-width: 440px; text-align: center; color: var(--fox-faint); }
+#batch { position: fixed; inset: 0; z-index: 10; display: grid; place-items: center; background: var(--fox-scrim); }
+.dialog { display: flex; flex-direction: column; width: min(860px, calc(100vw - 40px)); max-height: calc(100vh - 60px); border: 1px solid var(--fox-border); border-radius: 12px; background: var(--fox-panel); box-shadow: var(--fox-shadow); }
+.dialog header { padding: 14px 18px 6px; }
+.dialog h2 { margin: 0; font-size: 16px; }
+.dialog header p { margin: 4px 0 0; color: var(--fox-faint); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dialog > .row, .dialog > .check { padding: 6px 18px; }
+#batch-filter { flex: 0 0 240px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chips button { height: 26px; border-radius: 13px; font-size: 12px; color: var(--fox-muted); }
+.chips button.on { background: var(--fox-orange); border-color: var(--fox-orange); color: var(--fox-on-accent); }
+#batch-list { flex: 1; overflow: auto; margin: 0; padding: 4px 10px; list-style: none; border-top: 1px solid var(--fox-border); border-bottom: 1px solid var(--fox-border); }
+#batch-list label { display: grid; grid-template-columns: auto 90px minmax(0, 1fr); gap: 10px; align-items: center; padding: 5px 8px; border-radius: 6px; }
+#batch-list label:hover { background: var(--fox-surface); }
+#batch-list .type { color: var(--fox-faint); font-size: 11px; text-transform: uppercase; }
+#batch-list .what { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#batch-list .what small { color: var(--fox-faint); margin-left: 6px; }
+.dialog footer { display: flex; align-items: center; gap: 8px; padding: 12px 18px; }
+.dialog footer span { flex: 1; color: var(--fox-muted); }

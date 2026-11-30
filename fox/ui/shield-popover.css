@@ -1,0 +1,32 @@
+#shield-layer { position: fixed; inset: 0; z-index: 110; padding: calc(var(--tab-h) + var(--toolbar-h) + 10px) 16px 12px 56px; background: transparent; }
+#shield-layer[hidden] { display: none; }
+body.vertical #shield-layer { padding-left: calc(var(--sidebar-width) + 12px); }
+body.sidebar-collapsed #shield-layer { padding-left: 60px; }
+#shield-dialog { width: min(390px, 100%); max-height: 100%; overflow: auto; padding: 18px; border: 1px solid var(--fox-border); border-radius: 14px; color: var(--fox-text); background: var(--fox-panel); box-shadow: var(--fox-shadow); }
+#shield-dialog header { display: flex; justify-content: space-between; align-items: start; gap: 12px; }
+#shield-dialog header p { margin: 0 0 4px; color: var(--fox-orange-light); font-weight: 600; }
+#shield-dialog h2 { margin: 0 0 18px; font-size: 18px; overflow-wrap: anywhere; }
+#shield-dialog h3 { font-size: 13px; margin: 18px 0 8px; }
+#shield-dialog button { min-height: 32px; padding: 6px 10px; border: 1px solid var(--fox-border); border-radius: 7px; background: var(--fox-surface); color: var(--fox-text); font: inherit; cursor: pointer; }
+#shield-dialog button:hover { background: var(--fox-surface-hover); }
+#shield-toggle, #shield-popups { width: 100%; text-align: left; }
+#shield-popups { margin-top: 6px; }
+#shield-popups[aria-checked=true] { border-color: var(--fox-orange); }
+#shield-toggle[aria-checked=true] { border-color: var(--fox-orange); }
+#shield-dialog p { color: var(--fox-muted); line-height: 1.5; }
+#shield-categories { display: grid; grid-template-columns: 1fr auto; gap: 9px; }
+#shield-categories dd { margin: 0; font-variant-numeric: tabular-nums; }
+#shield-domains { padding-left: 20px; color: var(--fox-muted); overflow-wrap: anywhere; line-height: 1.6; }
+#shield-dialog .shield-note { font-size: 11px; }
+#shield-clear-section { margin: 14px 0 8px; padding-top: 12px; border-top: 1px solid var(--fox-border); }
+#shield-clear { width: 100%; text-align: left; }
+#shield-clear-confirm .shield-clear-prompt { margin: 0 0 8px; color: var(--fox-text); font-weight: 500; }
+.shield-clear-actions { display: flex; gap: 8px; }
+#shield-clear-yes.danger { border-color: var(--fox-danger); color: var(--fox-danger); }
+#shield-clear-yes.danger:hover { background: color-mix(in srgb, var(--fox-danger) 14%, var(--fox-surface)); }
+#shield-clear-section .shield-note { margin: 8px 0 0; }
+#shield-dialog a { color: var(--fox-orange-light); display: inline-block; padding: 6px 0; }
+#shield-dialog :focus-visible, #shield:focus-visible { outline: 2px solid var(--fox-orange-light); outline-offset: 3px; }
+#shield { flex-shrink: 0; position: relative; }
+#shield-count:empty { display: none; }
+#shield.off #shield-count:not(:empty) { display: block; }

@@ -1,0 +1,41 @@
+const { contextBridge, ipcRenderer } = require("electron");
+
+if (location.protocol === "file:" && location.pathname.endsWith("/fox/ui/focus.html")) {
+  contextBridge.exposeInMainWorld("foxFocusPage", Object.freeze({
+    details: token => ipcRenderer.invoke("fox:focus:details", String(token).slice(0, 64)),
+    allow: token => ipcRenderer.invoke("fox:focus:allow", String(token).slice(0, 64)),
+    back: token => ipcRenderer.invoke("fox:focus:back", String(token).slice(0, 64)),
+    continue: token => ipcRenderer.invoke("fox:focus:continue", String(token).slice(0, 64))
+  }));
+}
+
+// Fox's own reader page (a local file) may fetch the article it was opened for; web pages get nothing.
+// Fox's own error page may read the details of the failure it shows and accept a certificate.
+if (location.protocol === "file:" && location.pathname.endsWith("/fox/ui/error.html")) {
+  contextBridge.exposeInMainWorld("foxErrorPage", Object.freeze({
+    details: token => ipcRenderer.invoke("fox:error:details", String(token).slice(0, 64)),
+    acceptRisk: token => ipcRenderer.invoke("fox:error:accept-risk", String(token).slice(0, 64))
+  }));
+}
+
+// The QR code window reads the code it was opened for.
+if (location.protocol === "file:" && location.pathname.endsWith("/fox/ui/qr.html")) {
+  contextBridge.exposeInMainWorld("foxQr", Object.freeze({ details: () => ipcRenderer.invoke("fox:qr:details") }));
+}
+
+if (location.protocol === "file:" && location.pathname.endsWith("/fox/ui/reader.html")) {
+  contextBridge.exposeInMainWorld("foxReader", Object.freeze({
+    load: token => ipcRenderer.invoke("fox:reader:article", String(token).slice(0, 64))
+  }));
+}
+
+// Fox's fact-check page may read the result it was opened for.
+if (location.protocol === "file:" && location.pathname.endsWith("/fox/ui/factcheck.html")) {
+  contextBridge.exposeInMainWorld("foxFactCheck", Object.freeze({
+    get: token => ipcRenderer.invoke("fox:factcheck:get", String(token).slice(0, 64)),
+    retry: token => ipcRenderer.invoke("fox:factcheck:retry", String(token).slice(0, 64)),
+    seek: (token, at) => ipcRenderer.invoke("fox:factcheck:seek", { token: String(token).slice(0, 64), at: String(at).slice(0, 10) }),
+    settings: () => ipcRenderer.invoke("fox:factcheck:settings")
+  }));
+}
+

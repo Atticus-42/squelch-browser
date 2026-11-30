@@ -1,0 +1,108 @@
+/* Squelch design tokens. Dark is the default; Squelch follows Windows (or your choice in Settings), and
+   every Squelch window shares these through prefers-color-scheme. The accent can be changed in
+   Settings, which overrides --fox-orange / --fox-orange-light / --fox-rust. */
+:root {
+  color-scheme: dark;
+  --fox-bg: #16110e;
+  --fox-chrome: #110d0b;
+  --fox-panel: #211a16;
+  --fox-surface: #1d1714;
+  --fox-surface-hover: #2e241e;
+  --fox-input: #0f0b09;
+  --fox-border: #342923;
+  --fox-text: #f5ece5;
+  --fox-muted: #bfae9f;
+  --fox-faint: #a49182;
+  --fox-orange: #fed504;
+  --fox-orange-light: #ffe45c;
+  --fox-accent-line: var(--fox-orange);
+  --fox-rust: #d4b100;
+  --fox-on-accent: #14110a;
+  --fox-bar: color-mix(in srgb, var(--fox-orange) 9%, var(--fox-surface));
+  --fox-scrim: rgba(8, 5, 3, .6);
+  --fox-shadow: 0 18px 48px rgba(0, 0, 0, .5);
+  --fox-danger: #f87171;
+  --fox-ok: #4ade80;
+  --fox-warn: #fbbf24;
+  --sidebar-width: 240px;
+  --tab-h: 30px;
+  --toolbar-h: 40px;
+  --bookmarks-h: 28px;
+  --control-h: 28px;
+  --fox-space-1: 4px;
+  --fox-space-2: 8px;
+  --fox-space-3: 12px;
+  --fox-space-4: 16px;
+  --fox-radius-control: 7px;
+  --fox-radius-panel: 12px;
+  --fox-motion-fast: 120ms;
+  --fox-ease: cubic-bezier(.2, .8, .2, 1);
+  font: 13px "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  color: var(--fox-text);
+}
+@media (prefers-color-scheme: light) {
+  :root {
+    color-scheme: light;
+    --fox-bg: #e9e3de;
+    --fox-chrome: #e4ddd7;
+    --fox-panel: #fbf9f7;
+    --fox-surface: #f6f2ef;
+    --fox-surface-hover: #e9e1db;
+    --fox-input: #ffffff;
+    --fox-border: #d6cbc2;
+    --fox-text: #21160f;
+    --fox-muted: #5e4a3c;
+    --fox-faint: #6c5b4e;
+    --fox-orange: #f2c500;
+    --fox-orange-light: #7a6200;
+    --fox-accent-line: var(--fox-orange-light);
+    --fox-rust: #dcb400;
+    --fox-on-accent: #14110a;
+    --fox-scrim: rgba(45, 28, 16, .32);
+    --fox-shadow: 0 18px 48px rgba(70, 40, 20, .18);
+    --fox-danger: #c62828;
+    --fox-ok: #1b8a3a;
+    --fox-warn: #a86400;
+  }
+}
+
+/* Shared keyboard and platform preferences apply to every browser surface. */
+:focus-visible {
+  outline: 2px solid var(--fox-orange-light) !important;
+  outline-offset: 2px;
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+    scroll-behavior: auto !important;
+  }
+  /* A loading spinner is how Squelch says a page is still loading, not decoration: stopped, it looks
+     like a page that is stuck. It keeps turning (Windows turns this setting on when "Animation
+     effects" is off). */
+  .spinner { animation-duration: .9s !important; animation-iteration-count: infinite !important; }
+  .tab .spinner { animation-duration: .8s !important; }
+}
+@media (forced-colors: active) {
+  :root {
+    --fox-bg: Canvas;
+    --fox-chrome: Canvas;
+    --fox-panel: Canvas;
+    --fox-surface: Canvas;
+    --fox-surface-hover: ButtonFace;
+    --fox-input: Field;
+    --fox-border: ButtonText;
+    --fox-text: CanvasText;
+    --fox-muted: CanvasText;
+    --fox-faint: CanvasText;
+    --fox-orange: Highlight;
+    --fox-orange-light: Highlight;
+    --fox-accent-line: Highlight;
+    --fox-on-accent: HighlightText;
+  }
+  :focus-visible { outline-color: Highlight !important; }
+  button, input, select, textarea { border-color: ButtonText !important; }
+  button:disabled { color: GrayText !important; opacity: 1 !important; }
+  [aria-selected="true"] { outline: 1px solid Highlight; outline-offset: -1px; }
+}
