@@ -3,6 +3,7 @@ import { createPeekUi } from "./peek.mjs";
 import { normalizeNavigationUrl, resolveAddressInput } from "../url-policy.mjs";
 import { inlineCompletion } from "../omnibox.mjs";
 import { createBoostsUi } from "./boosts.mjs";
+import { cleanRecents, emptyQueryOrder, FOCUS_COMMAND, FOCUS_MINUTES, focusChoiceIndex, matchesQuery, rankCommands, rememberCommand, stepFocusChoice } from "./palette-model.mjs";
 
 const fox = window.foxBrowser;
 const peekUi = createPeekUi(fox);
@@ -1676,8 +1677,9 @@ function showFocusCompletion(done) {
 $("#focus-button").addEventListener("click", () => fox.focusCommand("focus-menu"));
 
 /* Command bar */
+// [label, name, run, search-only words]. The three focus lengths share one "Focus session" row
+// (see commandRows), so they are not listed here.
 const COMMANDS = [
-  ...[25, 50, 90].map(minutes => [`Start focus session (${minutes} min)`, `focus-start-${minutes}`, () => fox.focusCommand(`focus-start-${minutes}`)]),
   ["End focus session", "focus-end", () => fox.focusCommand("focus-end")],
   ["New tab", "new-tab", () => fox.createTab()],
   ["Reopen closed tab", "reopen-tab", () => fox.runCommand?.("reopen-tab")],
@@ -1696,6 +1698,7 @@ const COMMANDS = [
   ["Translate this page", "translate", () => fox.runCommand?.("translate")],
   ["Take a screenshot", "screenshot", () => fox.runCommand?.("screenshot")],
   ["Mute or unmute this tab", "mute-tab", () => fox.runCommand?.("mute-tab")],
+  ["Silence all tabs", "silence-tabs", () => void silenceTabs({ force: true }), ["pause mute quiet sound stop media"]],
   ["New window", "new-window", () => fox.runCommand?.("new-window")],
   ["New private window", "private", () => fox.runCommand?.("private")],
   ["Move this tab to a new window", "move-to-new-window", () => fox.runCommand?.("move-to-new-window")],
@@ -1744,10 +1747,37 @@ const COMMANDS = [
 let paletteItems = [];
 let selected = 0;
 
-function matches(query, ...fields) {
-  if (!query) return true;
-  const haystack = fields.join(" ").toLowerCase();
-  return query.toLowerCase().split(/\s+/u).every(word => haystack.includes(word));
+const matches = matchesQuery;
+
+// The command bar opens on what was used last. The list stays in this page's own storage.
+const RECENTS_KEY = "squelch.palette.recents";
+const FOCUS_LENGTH_KEY = "squelch.palette.focusMinutes";
+function readStored(key) {
+  try { return JSON.parse(window.localStorage.getItem(key)); } catch { return null; }
+}
+function writeStored(key, value) {
+  try { window.localStorage.setItem(key, JSON.stringify(value)); } catch { /* Storage can be unavailable; the list just starts over next time. */ }
+}
+let paletteRecents = cleanRecents(readStored(RECENTS_KEY));
+let focusChoice = focusChoiceIndex(readStored(FOCUS_LENGTH_KEY));
+const focusRunning = () => Boolean(state.focus?.running && Date.now() < state.focus.endAt);
+
+// Command rows. Ranked when something is typed; otherwise the recent commands first, then the rest
+// without the ones that only repeat a standard key (still found by searching for them).
+function commandRows(query) {
+  const entries = COMMANDS.filter(([, name]) => {
+    if (name === "customize-site") return /^https?:\/\//u.test(state.tabs?.find(tab => tab.id === state.activeTabId)?.url ?? "");
+    return name !== "focus-end" || focusRunning();
+  }).map(([label, name, run, keywords]) => ({ label, name, run, keywords }));
+  // One row for all three session lengths; Left and Right choose the length.
+  entries.unshift({ label: "Focus session", name: FOCUS_COMMAND, keywords: ["start focus session pomodoro minutes timer"], choices: FOCUS_MINUTES });
+  const toItem = entry => ({
+    kind: "Action", command: entry.name, label: entry.label, keys: state.shortcuts?.[entry.name === FOCUS_COMMAND ? "focus-menu" : entry.name],
+    ...(entry.choices ? { choices: entry.choices, run: () => fox.focusCommand(`focus-start-${FOCUS_MINUTES[focusChoice]}`) } : { run: entry.run })
+  });
+  if (query) return rankCommands(entries, query, paletteRecents).map(toItem);
+  const byName = new Map(entries.map(entry => [entry.name, entry]));
+  return emptyQueryOrder([...byName.keys()], paletteRecents).map(name => toItem(byName.get(name)));
 }
 
 let palettePrompt = null;
@@ -1766,6 +1796,10 @@ function buildPaletteItems(query) {
     const direct = normalizeNavigationUrl(query);
     if (address && direct && address.href === direct.href) items.push({ kind: "Peek", label: `Peek ${query}`, detail: address.host, run: () => fox.openPeek?.(address.href) });
   }
+  const commands = commandRows(query);
+  // Nothing typed: the five recent commands lead, then the open tabs.
+  const lead = query ? 0 : Math.min(5, commands.length);
+  items.push(...commands.slice(0, lead));
   for (const tab of state.tabs ?? []) {
     if (tab.id !== state.activeTabId && matches(query, tab.title, tab.url)) {
       items.push({ kind: "Tab", label: tab.title || "New tab", detail: hostOf(tab.url), run: () => fox.activateTab(tab.id) });
@@ -1781,10 +1815,7 @@ function buildPaletteItems(query) {
       items.push({ kind: "Archived", label: item.title || item.url, detail: hostOf(item.url), run: () => window.foxArchive.restore([item.id]) });
     }
   }
-  for (const [label, name, run] of COMMANDS) {
-    if (name === "customize-site" && !/^https?:\/\//u.test(state.tabs?.find(tab => tab.id === state.activeTabId)?.url ?? "")) continue;
-    if (matches(query, label)) items.push({ kind: "Action", label, keys: state.shortcuts?.[name], run });
-  }
+  items.push(...commands.slice(lead));
   const current = state.activeWorkspace ?? "default";
   (state.workspaces ?? []).forEach((workspace, index) => {
     if (workspace.id !== current && matches(query, "workspace switch", workspace.name)) {
@@ -1815,7 +1846,17 @@ function renderPalette() {
     row.setAttribute("aria-selected", String(index === selected));
     const kind = document.createElement("span");
     kind.className = "kind";
-    kind.textContent = item.kind;
+    // Actions are the bulk of the list, so they get a small glyph; the other kinds keep a short word.
+    if (item.kind === "Action") {
+      kind.classList.add("glyph");
+      const glyph = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+      glyph.setAttribute("class", "i");
+      glyph.setAttribute("aria-hidden", "true");
+      const use = document.createElementNS("http://www.w3.org/2000/svg", "use");
+      use.setAttribute("href", "#i-bolt");
+      glyph.append(use);
+      kind.append(glyph);
+    } else kind.textContent = item.kind;
     const label = document.createElement("span");
     label.className = "label";
     label.textContent = item.label;
@@ -1826,6 +1867,22 @@ function renderPalette() {
       label.append(detail);
     }
     row.append(kind, label);
+    if (item.choices) {
+      row.setAttribute("aria-label", `${item.label}, ${FOCUS_MINUTES[focusChoice]} minutes. Left and right arrows change the length.`);
+      const group = document.createElement("span");
+      group.className = "choices";
+      group.setAttribute("aria-hidden", "true");
+      item.choices.forEach((minutes, at) => {
+        const choice = document.createElement("span");
+        choice.className = "choice";
+        choice.textContent = String(minutes);
+        choice.title = `${minutes} minutes`;
+        choice.dataset.selected = String(at === focusChoice);
+        choice.addEventListener("click", event => { event.stopPropagation(); focusChoice = at; choose(index); });
+        group.append(choice);
+      });
+      row.append(group);
+    }
     if (item.keys) {
       const keys = document.createElement("kbd");
       keys.textContent = item.keys;
@@ -1837,6 +1894,7 @@ function renderPalette() {
       selected = index;
       row.setAttribute("aria-selected", "true");
       paletteInput.setAttribute("aria-activedescendant", row.id);
+      updatePaletteHint();
     });
     row.addEventListener("click", () => choose(index));
     return row;
@@ -1845,6 +1903,13 @@ function renderPalette() {
   if (activeOption) paletteInput.setAttribute("aria-activedescendant", activeOption.id);
   else paletteInput.removeAttribute("aria-activedescendant");
   activeOption?.scrollIntoView?.({ block: "nearest" });
+  updatePaletteHint();
+}
+
+function updatePaletteHint() {
+  $("#palette-hint").textContent = paletteItems[selected]?.choices
+    ? "↑↓ to move · ←→ to pick 25, 50 or 90 minutes · Enter to start · Esc to close"
+    : "↑↓ to move · Enter to open · Esc to close";
 }
 
 function promptWorkspace(mode) {
@@ -1888,6 +1953,11 @@ function choose(index) {
     return;
   }
   closePalette();
+  if (item?.kind === "Action" && item.command) {
+    paletteRecents = rememberCommand(paletteRecents, item.command);
+    writeStored(RECENTS_KEY, paletteRecents);
+    if (item.choices) writeStored(FOCUS_LENGTH_KEY, FOCUS_MINUTES[focusChoice]);
+  }
   item?.run();
 }
 
@@ -1898,6 +1968,16 @@ paletteInput.addEventListener("keydown", event => {
     const step = event.key === "ArrowDown" ? 1 : -1;
     selected = (selected + step + paletteItems.length) % Math.max(paletteItems.length, 1);
     renderPalette();
+  } else if ((event.key === "ArrowLeft" || event.key === "ArrowRight") && !event.shiftKey && !event.ctrlKey && !event.altKey && !event.metaKey
+    && paletteItems[selected]?.choices && paletteInput.selectionStart === paletteInput.value.length && paletteInput.selectionEnd === paletteInput.value.length) {
+    // On the Focus session row the arrows pick 25, 50 or 90. At either end (or with the cursor
+    // inside the text) they go back to moving the text cursor.
+    const next = stepFocusChoice(focusChoice, event.key === "ArrowLeft" ? -1 : 1);
+    if (next !== null) {
+      event.preventDefault();
+      focusChoice = next;
+      renderPalette();
+    }
   } else if (event.key === "Enter") {
     event.preventDefault();
     choose(selected);
@@ -2241,6 +2321,24 @@ fox.onClipboardOffer?.(({ url, name }) => {
   revealToast("show", "actionable");
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => toastBox.classList.remove("show", "actionable"), 8000);
+});
+/* A newer release exists (public edition): one toast, with Download and Later. Nothing is fetched here;
+   Download opens the release page in a tab. */
+fox.onUpdateOffer?.(({ version }) => {
+  clearTimeout(toastTimer);
+  toastBox.replaceChildren(Object.assign(document.createElement("span"), { textContent: `Squelch ${String(version).slice(0, 40)} is available` }));
+  for (const [label, run] of [["Download", () => void fox.openUpdateRelease?.()], ["Later", () => {}]]) {
+    const button = Object.assign(document.createElement("button"), { type: "button", className: "toast-action", textContent: label });
+    button.addEventListener("click", () => {
+      run();
+      toastBox.classList.remove("show", "actionable");
+      toastBox.replaceChildren();
+    });
+    toastBox.append(button);
+  }
+  revealToast("show", "actionable");
+  // Stays while a keyboard user is choosing, like the other action toasts.
+  toastTimer = setTimeout(() => { if (!toastBox.contains(document.activeElement)) toastBox.classList.remove("show", "actionable"); }, 20000);
 });
 setTooltip($("#downloads-folder"), "Open Downloads folder");
 
@@ -2696,3 +2794,35 @@ document.addEventListener("keydown", event => {
     $("#shot-copy").click();
   }
 });
+
+/* Double Esc to silence. The main process spots two Escapes within 400 ms (in the page or in this
+   window) and asks here, because only this page knows whether the Esc belonged to something open:
+   a popup, the command bar, the find bar, the address bar's suggestions. */
+let lastEscapeUsed = 0;
+function escapeBelongsToChrome() {
+  return openOverlays.size > 0 || !palette.hidden || !findBar.hidden || !suggestionsBox.hidden || !$("#shot").hidden
+    || Boolean(document.activeElement?.closest?.(INFO_BARS.join(",")));
+}
+// Remember an Esc that closed or cancelled something, so the quick second Esc of a pair that was
+// just closing a popup does not also silence the tabs.
+window.addEventListener("keydown", event => { if (event.key === "Escape" && escapeBelongsToChrome()) lastEscapeUsed = Date.now(); }, true);
+window.addEventListener("keydown", event => { if (event.key === "Escape" && event.defaultPrevented) lastEscapeUsed = Date.now(); });
+
+async function silenceTabs({ force = false } = {}) {
+  if (!force && (escapeBelongsToChrome() || Date.now() - lastEscapeUsed < 500)) return;
+  const result = await fox.silenceTabs?.();
+  if (!result?.count) return;
+  clearTimeout(toastTimer);
+  const message = Object.assign(document.createElement("span"), { textContent: `Silenced ${result.count} ${result.count === 1 ? "tab" : "tabs"}` });
+  const undo = Object.assign(document.createElement("button"), { type: "button", className: "toast-action", textContent: "Undo" });
+  undo.addEventListener("click", async () => {
+    const restored = await fox.undoSilence?.(result.token);
+    toastBox.classList.remove("show", "actionable");
+    showToast(restored?.ok ? "Sound restored" : "Too late to undo");
+  });
+  toastBox.replaceChildren(message, undo);
+  revealToast("actionable", "show");
+  // Undo stays available for 8 seconds, the same time the main process keeps what it needs to reverse it.
+  toastTimer = setTimeout(() => toastBox.classList.remove("show", "actionable"), 8000);
+}
+fox.onSilenceRequest?.(() => { void silenceTabs(); });

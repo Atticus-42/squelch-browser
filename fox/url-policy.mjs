@@ -35,3 +35,34 @@ export function resolveAddressInput(input, searchTemplate = `${SEARCH_URL}%s`) {
   }
   return new URL(searchTemplate.replace("%s", encodeURIComponent(value)));
 }
+
+// A page address without its #fragment or ?query (Squelch's own pages carry tokens there), lower-cased.
+export function pageAddress(url) {
+  if (typeof url !== "string") return "";
+  const cut = url.search(/[?#]/u);
+  return (cut < 0 ? url : url.slice(0, cut)).toLowerCase();
+}
+
+const originOf = url => { try { return new URL(url).origin; } catch { return "null"; } };
+// Browser-internal and data schemes a web page may never put in a tab's address bar.
+const NEVER_FROM_PAGES = /^(?:data|javascript|chrome|chrome-extension|chrome-untrusted|devtools|view-source|file|blob|about|fox):/iu;
+
+// May a page (or its opener) move its tab's top frame from `from` to `to`? Squelch's own loads
+// (loadURL) never ask. Web addresses and about:blank are fine; the address bar shows nothing for a
+// blank page. data:, browser pages and files are refused, so another site's content can't be shown
+// under an address the person trusts; a blob: only belongs to the page that made it. A local file the
+// person opened may link to the files beside it. Other schemes (mailto:, apps) go to the OS as before.
+export function pageNavigationAllowed({ from = "", to, initiatorOrigin = "" } = {}) {
+  if (typeof to !== "string" || !to) return false;
+  if (normalizeNavigationUrl(to)) return true;
+  if (/^https?:/iu.test(to)) return false;
+  if (/^about:(?:blank|srcdoc)(?:[?#]|$)/iu.test(to)) return true;
+  if (/^blob:/iu.test(to)) {
+    const target = originOf(to);
+    if (target === "null") return false;
+    if (originOf(from) === target) return true;
+    return (!from || /^about:blank/iu.test(from)) && initiatorOrigin === target;
+  }
+  if (/^file:/iu.test(to)) return /^file:/iu.test(from);
+  return !NEVER_FROM_PAGES.test(to);
+}

@@ -24,6 +24,13 @@ export const ANNOYANCE_LISTS = Object.freeze([
 export const COOKIE_LISTS = Object.freeze([
   { name: "easylist-cookie", url: "https://secure.fanboy.co.nz/fanboy-cookiemonster.txt" }
 ]);
+// Which lists are worth downloading for the protections that are on. A list nobody uses is never
+// fetched; the pop-up blocker draws on all three, because pop-up rules live in each of them.
+export const wantedFilterLists = prefs => ({
+  filters: Boolean(prefs.contentBlocking || prefs.popupBlocker),
+  cookies: Boolean(prefs.cookieBanners || prefs.popupBlocker),
+  annoyances: Boolean(prefs.overlayBlocker || prefs.popupBlocker)
+});
 // Adblock Plus / uBlock extensions to CSS that browsers can't apply as a stylesheet.
 const PROCEDURAL = /:-abp-|:has-text\(|:xpath\(|:matches-|:upward\(|:remove\(|:remove-attr\(|:remove-class\(|:style\(|:min-text-length|:watch-attr|:others\(|:if\(|:if-not\(|:nth-ancestor|:spath|:contains\(|:not\(\s*:(?:has-text|matches-|xpath|upward)/u;
 const REFRESH_MS = 4 * 24 * 60 * 60 * 1000;

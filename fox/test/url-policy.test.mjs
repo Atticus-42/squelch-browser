@@ -24,3 +24,31 @@ test("address input opens addresses directly and searches everything else", asyn
   assert.equal(resolveAddressInput("file:///etc/passwd"), null);
   assert.equal(resolveAddressInput("   "), null);
 });
+
+test("a page may send its own tab only to web pages, about:blank, its own blobs, or (from a file) other files", async () => {
+  const { pageNavigationAllowed } = await import("../url-policy.mjs");
+  const from = "https://bank.example/account";
+  for (const to of ["https://other.example/", "http://127.0.0.1:8080/x", "about:blank", "mailto:me@example.com"]) {
+    assert.equal(pageNavigationAllowed({ from, to }), true, to);
+  }
+  for (const to of ["data:text/html,<h1>Bank</h1>", "javascript:alert(1)", "chrome://settings", "chrome-extension://abc/page.html",
+    "view-source:https://bank.example/", "file:///C:/Users/me/secret.html", "devtools://devtools/bundled/inspector.html", "https://user:pw@bank.example/", "", null]) {
+    assert.equal(pageNavigationAllowed({ from, to }), false, String(to));
+  }
+  // blob: only when it belongs to the page that is showing (Chrome blocks the rest of the spoof tricks).
+  assert.equal(pageNavigationAllowed({ from, to: "blob:https://bank.example/0b1d" }), true);
+  assert.equal(pageNavigationAllowed({ from, to: "blob:https://evil.example/0b1d" }), false);
+  assert.equal(pageNavigationAllowed({ from: "about:blank", to: "blob:https://evil.example/0b1d", initiatorOrigin: "https://evil.example" }), true,
+    "a blank window its opener fills with a download or a generated page");
+  assert.equal(pageNavigationAllowed({ from: "about:blank", to: "blob:https://evil.example/0b1d", initiatorOrigin: "https://other.example" }), false);
+  // A local page the person opened may link to the files beside it; a web page may not reach the disk.
+  assert.equal(pageNavigationAllowed({ from: "file:///C:/docs/index.html", to: "file:///C:/docs/two.html" }), true);
+  assert.equal(pageNavigationAllowed({ from: "about:blank", to: "file:///C:/docs/two.html" }), false);
+});
+
+test("pageAddress drops the #fragment and ?query and ignores case", async () => {
+  const { pageAddress } = await import("../url-policy.mjs");
+  assert.equal(pageAddress("file:///C:/App/ui/newtab.html#%5B%5D"), "file:///c:/app/ui/newtab.html");
+  assert.equal(pageAddress("file:///C:/App/ui/error.html?x=1#t"), "file:///c:/app/ui/error.html");
+  assert.equal(pageAddress(null), "");
+});

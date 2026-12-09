@@ -1,6 +1,7 @@
 import { app, BaseWindow, BrowserWindow, clipboard, ClipboardItem, dialog, ipcMain, Menu, nativeImage, nativeTheme, net, safeStorage, session, shell, WebContentsView, webContents as allWebContents, webFrameMain } from "electron";
 import { ctx } from "./app-context.mjs";
 import { shouldShowWelcome } from "./welcome.mjs";
+import { createStartupFailureHandler } from "./startup-failure.mjs";
 import { openWelcomeWindow, registerWelcome } from "./features/welcome-ui.mjs";
 import { registerDefaultBrowser } from "./features/default-browser-ui.mjs";
 import { openTargetsFromArgv, wantsNewWindow, wantsPage, wantsPrivateWindow } from "./open-args.mjs";
@@ -23,7 +24,7 @@ import {
   barEntries, bookmarkQuery, deleteFolder, findDuplicates, folderTree, listFolders, mergeBookmarks, moveBookmarks, removeBookmarks, renameFolder, reorderBookmark, searchBookmarks, toggleBookmark, updateBookmark
 } from "./bookmarks.mjs";
 import { bookmarksFromProfile, exportBookmarksHtml, findBrowserProfiles, historyFromChromium, parseBookmarksHtml } from "./browser-import.mjs";
-import { ANNOYANCE_LISTS, COOKIE_LISTS, createFilterListStore, parseFilterList, siteOf } from "./content-blocker.mjs";
+import { ANNOYANCE_LISTS, COOKIE_LISTS, createFilterListStore, parseFilterList, siteOf, wantedFilterLists } from "./content-blocker.mjs";
 import { cookieMatchesSite, cookieRemovalUrl, originsForSite, siteFromUrl, SITE_STORAGES } from "./site-data.mjs";
 import { createPopupMatcher } from "./popup-rules.mjs";
 import { buildContextMenuTemplate } from "./context-menu.mjs";
@@ -44,7 +45,7 @@ import { createSuggestionService, shouldFetchSuggestions } from "./omnibox.mjs";
 import { cleanKeywords, DEFAULT_KEYWORDS, fillTemplate, isSearchPage, keywordSearch, resolveInput, SEARCH_ENGINES, searchPrefs } from "./search-engines.mjs";
 import { createTranslationService, detectLanguage, languageName, normalizeLanguage } from "./translation.mjs";
 import { credentialsFromCsv, credentialsToCsv, generatePassword, loginDecision, passwordHealth } from "./passwords.mjs";
-import { DEFAULT_SLEEP_MINUTES, pickTabsToSleep, shouldStayAwake, siteFor, SLEEP_AFTER_MINUTES } from "./memory-saver.mjs";
+import { DEFAULT_SLEEP_MINUTES, pickTabsToSleepInWindows, shouldStayAwake, siteFor, SLEEP_AFTER_MINUTES } from "./memory-saver.mjs";
 import { CAPTURE_SNAPSHOT, isSnapshot, restoreSnapshotScript } from "./page-snapshot.mjs";
 import { createPermissionManager, PERMISSION_LABELS } from "./permissions.mjs";
 import { createBrowserShortcutHandler, PAGE_FIRST_COMMANDS, SHORTCUTS } from "./keyboard-shortcuts.mjs";
@@ -59,9 +60,10 @@ import { startRemoteDebugging } from "./remote-debugging.mjs";
 import { codingToolsState, registerCodingTools } from "./features/coding-tools-ui.mjs";
 import { createTabManager, DEFAULT_WORKSPACE, GROUP_COLORS, PRIVATE_WORKSPACE, ZOOM_LEVELS } from "./tabs.mjs";
 import { normalizeNavigationUrl } from "./url-policy.mjs";
+import { isFromPage, senderIs } from "./ipc-guard.mjs";
 import { createFoxWindow } from "./window.mjs";
 import { createToastController } from "./toast-view.mjs";
-import { boostSheets, refreshBoosts, registerBoosts } from "./features/boosts.mjs";
+import { boostSheets, canSquelch, refreshBoosts, registerBoosts, squelchAt } from "./features/boosts.mjs";
 import { cleanBoosts } from "./boosts.mjs";
 import { registerScreenshots, startScreenshot } from "./features/screenshots.mjs";
 import { fillLoginShortcut, generatedPasswords, loginAttempts, loginOffers, loginPages, loginUsernames, loginsFor, offerLoginSave, originOfUrl, passwordSuggestions, refreshLoginIndex, registerPasswords, siteOfOrigin } from "./features/passwords.mjs";
@@ -86,9 +88,10 @@ import { planVideoDownload } from "./video-button.mjs";
 import { cleanRedditFilters, isRedditHost, isYouTubeHost, oldRedditUrl, frameConfig, pageToolsConfig } from "./page-tools.mjs";
 import { cleanSpeed, dislikeUrl, parseDislikeResponse, setChannelSpeed, validChannel, validVideoId, youtubeToolsConfig, YOUTUBE_TOOL_PREFS } from "./youtube-tools.mjs";
 import { extensionActiveTabChanged, extensionMenuItems, extensionPartitionFor, extensionTabCreated, isWebStoreDetailPage, registerExtensions, startExtensions, toolbarExtensions } from "./features/extensions-ui.mjs";
-import { activePanel, addPanel, lastPanel, panelContentsIds, panelFavicons, panelWidth, panelsOf, registerPanels, showPanel, swapPanelWindow } from "./features/panels.mjs";
+import { activePanel, addPanel, closePanelsFor, lastPanel, panelContentsIds, panelFavicons, panelWidth, panelsOf, registerPanels, showPanel, swapPanelWindow } from "./features/panels.mjs";
 import { groupTabMenuItems, promptGroupName, registerTabGroups } from "./features/tab-groups-ui.mjs";
-import { applySiteMute, pausedByFox, registerSound, soundTabs, toggleMute, toggleSiteMute } from "./features/sound.mjs";
+import { applySiteMute, pausedByFox, registerSound, releaseVisitedTabs, soundTabs, toggleMute, toggleSiteMute } from "./features/sound.mjs";
+import { createEscapeTap } from "./silence.mjs";
 import { applyAccentTo, applyAppearance, paintWindows, registerAppearance, setAppearance, showAppMenu } from "./features/appearance-ui.mjs";
 
 import { focusState, startFocusService, registerFocus, interceptFocus, isFocusNavigation, quietFocusNotifications, focusCommand, refreshFocusPreferences } from "./features/focus-ui.mjs";
@@ -206,6 +209,8 @@ async function setUiPref(name, value) {
     if (!value) for (const win of browserWindows) win.peek?.close();
   }
   if (["contentBlocking", "cleanLinks", "cookieBanners", "pdfEditor", "overlayBlocker"].includes(name)) await refreshBlockerSettings();
+  // Turning a protection on can need its lists, which were not downloaded while it was off.
+  if (value && ["contentBlocking", "cookieBanners", "overlayBlocker", "popupBlocker"].includes(name)) void loadContentBlocker().catch(() => {});
   if (name === "checkSpelling") applySpelling(value);
   if (name === "overlayBlocker") cachedPageToolsSettings.prefs.overlayBlocker = value;
   if (["httpsOnly", "gpc"].includes(name)) await applyPrivacySettings();
@@ -220,6 +225,14 @@ async function setUiPref(name, value) {
 
 function toast(message) {
   if (fox && !fox.uiView.webContents.isDestroyed()) fox.uiView.webContents.send("fox:toast", String(message).slice(0, 120));
+}
+
+// For notices at launch: the browser UI is still loading then, and a toast sent before its page has
+// run would be dropped.
+function toastWhenLoaded(message) {
+  const contents = fox?.uiView.webContents;
+  if (contents && !contents.isDestroyed() && contents.isLoading()) contents.once("did-finish-load", () => toast(message));
+  else toast(message);
 }
 
 async function toggleActiveBookmark() {
@@ -253,7 +266,7 @@ function showContextMenu(contents, params, { page }) {
   const template = buildContextMenuTemplate(params, { page, peek: page && cachedPageToolsSettings.prefs.peek !== false, canGoBack: tab?.canGoBack, canGoForward: tab?.canGoForward, searchName: searchSettings.engine.name,
     archive: page && cachedPageToolsSettings.prefs.waybackOffer !== false,
     imageSearch: cachedPageToolsSettings.prefs.imageSearch !== false ? cachedPageToolsSettings.imageSearchEngine : null,
-    qr: page && cachedPageToolsSettings.prefs.pageQr !== false }, {
+    qr: page && cachedPageToolsSettings.prefs.pageQr !== false, squelch: page && canSquelch(contents) }, {
     viewArchived: url => { const target = waybackUrl(url ?? contents.getURL()); if (target) tabManager.createTab(target, { openerId: tabId }); },
     searchImage: (engine, image) => { const target = imageSearchUrl(engine, image); if (target) tabManager.createTab(target, { openerId: tabId }); },
     showQr: url => { showQrWindow(url ?? contents.getURL()); },
@@ -284,7 +297,8 @@ function showContextMenu(contents, params, { page }) {
     screenshot: () => { void startScreenshot(); },
     pictureInPicture: (x, y) => { void pictureInPicture(contents, x, y); },
     replaceMisspelling: word => contents.replaceMisspelling(word),
-    addToDictionary: word => contents.session.addWordToSpellCheckerDictionary(word)
+    addToDictionary: word => contents.session.addWordToSpellCheckerDictionary(word),
+    squelchThis: (x, y) => { void squelchAt(contents, x, y); }
   });
   // Items extensions add with chrome.contextMenus.
   const extensionItems = page ? extensionMenuItems(contents, params) : [];
@@ -352,7 +366,12 @@ function localFileAddress(destination) {
       return null;
     }
   }
-  return destination.toLowerCase().startsWith(appFilesRoot.toLowerCase()) ? null : destination;
+  return isOwnPage(destination) ? null : destination;
+}
+// One of Squelch's own pages (its app files), which only Squelch itself loads into a tab.
+function isOwnPage(destination) {
+  const root = `${appFilesRoot.replace(/\/$/u, "")}/`.toLowerCase();
+  return typeof destination === "string" && destination.toLowerCase().startsWith(root);
 }
 let jumpListBusy = false;
 async function updateJumpList() {
@@ -399,9 +418,11 @@ function scheduleStatePublish() {
 }
 
 async function loadContentBlocker({ update = false } = {}) {
-  if (update || await filterListStore.needsUpdate()) await filterListStore.update();
-  if (update || await cookieListStore.needsUpdate()) await cookieListStore.update();
-  if (update || await annoyanceListStore.needsUpdate()) await annoyanceListStore.update();
+  // Nothing is downloaded for a protection that is off (a person pressing "Update lists now" gets all).
+  const wanted = wantedFilterLists(uiPrefs(await settingsStore.load()));
+  if (update || (wanted.filters && await filterListStore.needsUpdate())) await filterListStore.update();
+  if (update || (wanted.cookies && await cookieListStore.needsUpdate())) await cookieListStore.update();
+  if (update || (wanted.annoyances && await annoyanceListStore.needsUpdate())) await annoyanceListStore.update();
   contentBlocker = await filterListStore.load() ?? contentBlocker;
   cookieBlocker = await cookieListStore.load() ?? cookieBlocker;
   annoyanceBlocker = await annoyanceListStore.load() ?? annoyanceBlocker;
@@ -528,9 +549,11 @@ function applySpelling(enabled) {
 const configuredSessions = new WeakSet();
 // The partition name of each workspace and private session (the default session has none).
 const sessionPartitions = new WeakMap();
-// Link previews (Peek) are pages too: blocking, link cleaning, HTTPS-only and Focus apply to them as to tabs.
+// Link previews (Peek) and web panels are pages too: blocking, link cleaning, HTTPS-only and Focus apply
+// to them as to tabs.
 const isPeekContents = contents => [...browserWindows].some(win => win.peek?.owns(contents));
-const isPageContents = contents => Boolean(contents && (tabManager?.getTabIdForWebContents(contents) || isPeekContents(contents)));
+const isPanelContents = contents => Boolean(contents && panelContentsIds.has(contents.id));
+const isPageContents = contents => Boolean(contents && (tabManager?.getTabIdForWebContents(contents) || isPeekContents(contents) || isPanelContents(contents)));
 function setupSession(target) {
   if (configuredSessions.has(target)) return;
   configuredSessions.add(target);
@@ -544,15 +567,14 @@ function setupSession(target) {
   target.registerPreloadScript?.({ type: "frame", id: "squelch-youtube", filePath: join(here, "preload-youtube.cjs") });
   target.setPermissionRequestHandler((contents, permission, callback, details) => {
     if (permission === "notifications" && quietFocusNotifications()) return callback(false);
-    const isPage = Boolean(tabManager?.getTabIdForWebContents(contents));
-    // Web panels you added (messengers) may show notifications.
-    if (!isPage && panelContentsIds.has(contents?.id) && permission === "notifications") return callback(true);
+    // Web panels (messengers) ask like tabs do; the answer is kept per site in Settings > Site permissions.
+    const isPage = Boolean(tabManager?.getTabIdForWebContents(contents)) || isPanelContents(contents);
     if (!isPage) return callback(permission === "fullscreen" || permission === "clipboard-sanitized-write");
     void permissionManager.request({ contentsId: contents.id, url: contents.getURL(), permission, details }).then(callback);
   });
   target.setPermissionCheckHandler((contents, permission, requestingOrigin, details) =>
     !(permission === "notifications" && quietFocusNotifications()) &&
-    Boolean(contents && tabManager?.getTabIdForWebContents(contents)) && permissionManager.check(requestingOrigin, permission, details));
+    Boolean(contents && (tabManager?.getTabIdForWebContents(contents) || isPanelContents(contents))) && permissionManager.check(requestingOrigin, permission, details));
   let blockerAllowlist = [];
   let blockingOn = true;
   let cleanLinksOn = true;
@@ -959,8 +981,9 @@ async function createBrowserWindow({ isPrivate = false, position = null } = {}) 
   win.tabManager = createTabManager({
     workspace: isPrivate ? PRIVATE_WORKSPACE : DEFAULT_WORKSPACE,
     createWebContentsView: options => new WebContentsView(options),
-    newTabPage: () => newTabUrl,
+    newTabPage: newTabPageFor,
     localAddress: localFileAddress,
+    ownPage: isOwnPage,
     partitionFor,
     defaultZoom: () => defaultZoom,
     restoreSnapshot: (contents, snapshot) => {
@@ -1000,12 +1023,14 @@ async function createBrowserWindow({ isPrivate = false, position = null } = {}) 
         return;
       }
       saveSession();
+      releaseVisitedTabs(win);
       if (win === currentWindow) extensionActiveTabChanged(win);
       autoPictureInPicture(win);
       void newTabPageUrl().then(url => { newTabUrl = url; });
       void publishBrowserState();
     }
   });
+  win.escTap = createEscapeTap();
   win.shortcuts = createBrowserShortcutHandler({
     tabManager: win.tabManager,
     focusAddress: () => {
@@ -1025,9 +1050,11 @@ async function createBrowserWindow({ isPrivate = false, position = null } = {}) 
   win.fox.uiView.webContents.on("before-input-event", (event, input) => {
     useWindow(win);
     if (input.type === "keyDown" && input.key === "Escape" && win.peek?.state()) {
-      event.preventDefault(); void win.peek.dismiss(); return;
+      event.preventDefault(); win.escTap.reset(); void win.peek.dismiss(); return;
     }
-    if (win.shortcuts(input)) event.preventDefault();
+    const handled = win.shortcuts(input);
+    if (handled) event.preventDefault();
+    watchForDoubleEscape(win, input, handled);
   });
   win.fox.window.on("focus", () => {
     useWindow(win);
@@ -1131,6 +1158,7 @@ async function wipePrivateIfClosed() {
     return;
   }
   privateWasOpen = false;
+  closePanelsFor(PRIVATE_PARTITION);
   const target = session.fromPartition(PRIVATE_PARTITION);
   await target.clearStorageData().catch(() => {});
   await target.clearCache().catch(() => {});
@@ -1373,7 +1401,12 @@ function registerYouTubeIpc() {
     const settings = await settingsStore.load();
     return youtubeToolsConfig({ prefs: uiPrefs(settings), channelSpeeds: settings.youtubeChannelSpeeds, defaultSpeed: YOUTUBE_SPEEDS.includes(settings.youtubeSpeed) ? settings.youtubeSpeed : 1 });
   });
-  ipcMain.handle("fox:youtube:dislikes", async (event, videoId) => (fromYouTubeTab(event) && validVideoId(videoId) ? { text: await dislikeText(videoId) } : null));
+  // The page script already skips the lookup when the dislike count is off; this keeps the same
+  // promise in the main process, where the request is actually made.
+  ipcMain.handle("fox:youtube:dislikes", async (event, videoId) => {
+    if (!fromYouTubeTab(event) || !validVideoId(videoId) || !uiPrefs(await settingsStore.load()).youtubeDislikes) return null;
+    return { text: await dislikeText(videoId) };
+  });
   ipcMain.on("fox:youtube:channel-speed", (event, input) => {
     const speed = cleanSpeed(input?.speed);
     if (!fromYouTubeTab(event) || !validChannel(input?.channel) || speed === null) return;
@@ -1435,6 +1468,7 @@ function offerArchivedCopy(contents, url) {
 
 /* Error pages: a friendly page instead of a blank tab when a load fails. */
 const ERROR_PAGE = () => pathToFileURL(join(here, "ui", "error.html")).href;
+const QR_PAGE = () => pathToFileURL(join(here, "ui", "qr.html")).href;
 const errorPages = new Map();
 const certificateFailures = new Map();
 
@@ -1502,15 +1536,21 @@ async function acceptCertificateRisk(token) {
 async function sleepIdleTabs() {
   const settings = await settingsStore.load();
   if (!uiPrefs(settings).memorySaver) return;
-  const { tabs, activeTabId } = tabManager.getState();
-  const views = new Map(tabManager.getTabViews().map(item => [item.id, item.view]));
-  const ids = pickTabsToSleep({
-    tabs, activeTabId, split, now: Date.now(), minutes: settings.memorySaverMinutes,
+  // Every window, not just the focused one: each keeps its own on-screen tab and split.
+  const windows = [...browserWindows].filter(win => !win.closed && win.tabManager).map(win => ({
+    id: win.id, tabs: win.tabManager.getState().tabs, activeTabId: win.tabManager.getState().activeTabId, split: splitOfWindow(win)
+  }));
+  const views = new Map(tabRouter.getTabViews().map(item => [item.id, item.view]));
+  const picks = pickTabsToSleepInWindows({
+    windows, now: Date.now(), minutes: settings.memorySaverMinutes,
     neverSleep: settings.neverSleepSites ?? [],
     isAudible: id => Boolean(views.get(id)?.webContents.isCurrentlyAudible?.())
   });
-  for (const id of ids) await sleepWithSnapshot(id, views.get(id));
+  for (const { tabId } of picks) await sleepWithSnapshot(tabId, views.get(tabId));
 }
+
+// A window's split: the live one for the focused window (the others keep theirs on the window).
+const splitOfWindow = win => (win === currentWindow ? split : win.split ?? null);
 
 // Saves scroll position and typed text first, so the tab comes back exactly as it was. A tab with
 // unfinished typing or a picture-in-picture video stays awake instead (see shouldStayAwake).
@@ -1522,7 +1562,8 @@ async function sleepWithSnapshot(id, view) {
   } catch {
     snapshot = null;
   }
-  if (tabManager.getState().activeTabId === id) return false;
+  // The snapshot took a moment: re-check against the window that holds the tab, not the focused one.
+  if (ownerOfTab(id)?.tabManager.getState().activeTabId === id) return false;
   return tabManager.sleepTab(id, { snapshot: isSnapshot(snapshot) ? snapshot : null });
 }
 
@@ -1531,7 +1572,8 @@ async function sleepTabsNow(ids) {
   let count = 0;
   for (const id of ids) {
     if (views.get(id)?.webContents.isCurrentlyAudible?.()) continue;
-    if (split && (split.left === id || split.right === id)) continue;
+    const tabSplit = ownerOfTab(id) ? splitOfWindow(ownerOfTab(id)) : split;
+    if (tabSplit && (tabSplit.left === id || tabSplit.right === id)) continue;
     if (await sleepWithSnapshot(id, views.get(id))) count++;
   }
   toast(count ? `${count} ${count === 1 ? "tab is" : "tabs are"} sleeping to save memory` : "No tabs could sleep");
@@ -2176,6 +2218,15 @@ async function newTabPageUrl() {
   return url.href;
 }
 
+// The new tab page for a tab of this workspace. A private window's lists none of your history: the
+// page gets its recent sites through its address, which a private tab must not see.
+function newTabPageFor(workspaceId) {
+  if (workspaceId !== PRIVATE_WORKSPACE) return newTabUrl;
+  const url = new URL(NEW_TAB_PAGE());
+  url.hash = encodeURIComponent(JSON.stringify({ recent: [], search: searchSettings.engine.url }));
+  return url.href;
+}
+
 function openSettingsWindow(section = null) {
   if (!settingsWindow || settingsWindow.isDestroyed()) {
     settingsWindow = new BrowserWindow({
@@ -2351,6 +2402,7 @@ async function applySyncedSettings() {
   defaultZoom = defaultZoomOf(settings);
   await applyPrivacySettings().catch(() => {});
   await refreshBlockerSettings().catch(() => {});
+  void loadContentBlocker().catch(() => {});
   await applyAppearance().catch(() => {});
   void publishBrowserState();
 }
@@ -2386,7 +2438,11 @@ async function publishBrowserState() {
 
 
 function registerIpc() {
-  ipcMain.handle("fox:get-state", () => browserState());
+  // The browser chrome (ui/index.html) of the window the message came from; routeIpcToSenderWindow has
+  // already switched `fox` to it. Tab control and the full browser state are for the chrome only.
+  const fromUi = event => senderIs(event, fox?.uiView.webContents);
+  ctx.fromUi = fromUi;
+  ipcMain.handle("fox:get-state", event => (fromUi(event) ? browserState() : null));
   // Page tools (preload-page-tools.cjs) ask synchronously, before the page's scripts run.
   ipcMain.on("fox:page-tools:config", (event, url) => {
     let site = "";
@@ -2439,7 +2495,7 @@ function registerIpc() {
     toast("Copied");
   });
   ipcMain.handle("fox:qr:details", event => {
-    if (!event.senderFrame?.url.includes("/ui/qr.html")) return null;
+    if (!isFromPage(event, QR_PAGE())) return null;
     return qrPages.get(new URL(event.senderFrame.url).hash.slice(1)) ?? null;
   });
   ipcMain.handle("fox:settings:set-image-search-engine", async (event, engine) => {
@@ -2494,22 +2550,26 @@ function registerIpc() {
     if (direction === "forward") tabManager.goForward(id);
     else tabManager.goBack(id);
   });
-  ipcMain.handle("fox:create-tab", async () => {
+  ipcMain.handle("fox:create-tab", async event => {
+    if (!fromUi(event)) return null;
     const id = openNewTab();
     await publishBrowserState();
     return id;
   });
-  ipcMain.handle("fox:activate-tab", async (_event, id) => {
+  ipcMain.handle("fox:activate-tab", async (event, id) => {
+    if (!fromUi(event)) return false;
     const ok = tabManager.activateTab(id);
     await publishBrowserState();
     return ok;
   });
-  ipcMain.handle("fox:close-tab", async (_event, id) => {
+  ipcMain.handle("fox:close-tab", async (event, id) => {
+    if (!fromUi(event)) return false;
     const ok = tabManager.closeTab(id);
     await publishBrowserState();
     return ok;
   });
-  ipcMain.handle("fox:navigate", async (_event, { id, url }) => {
+  ipcMain.handle("fox:navigate", async (event, { id, url } = {}) => {
+    if (!fromUi(event)) return false;
     let parsed = null;
     try { parsed = typeof url === "string" ? resolveInput(url, searchSettings) : null; } catch { parsed = null; }
     if (!parsed) return false;
@@ -2518,7 +2578,7 @@ function registerIpc() {
     return ok;
   });
   for (const [channel, action] of [["fox:go-back", "goBack"], ["fox:go-forward", "goForward"], ["fox:reload", "reload"]]) {
-    ipcMain.handle(channel, (_event, id) => tabManager[action](id));
+    ipcMain.handle(channel, (event, id) => fromUi(event) && tabManager[action](id));
   }
   ipcMain.handle("fox:toggle-bookmark", async (event, tabId) => {
     if (event.sender !== fox.uiView.webContents || tabManager.getState().activeTabId !== tabId) return { ok: false };
@@ -2566,8 +2626,6 @@ function registerIpc() {
       win?.toast.receive(channel, payload);
     });
   }
-  const fromUi = event => event.sender === fox.uiView.webContents;
-  ctx.fromUi = fromUi;
   registerPeek();
   ipcMain.handle("fox:permission-answer", (event, { id, allow, remember } = {}) =>
     fromUi(event) && permissionManager.answer(String(id), allow === true, remember !== false));
@@ -2578,16 +2636,16 @@ function registerIpc() {
   ipcMain.handle("fox:toggle-popups-allowed", (event, tabId) => (fromUi(event) && typeof tabId === "string" ? togglePopupAllowed(tabId) : { ok: false }));
   ipcMain.handle("fox:clear-site-data", (event, tabId) => (fromUi(event) && typeof tabId === "string" ? clearSiteData(tabId) : { ok: false }));
   ipcMain.handle("fox:error:details", (event, token) => {
-    if (!event.senderFrame?.url.startsWith(ERROR_PAGE())) return null;
+    if (!isFromPage(event, ERROR_PAGE())) return null;
     const info = errorPages.get(token);
     if (!info) return null;
     const { contentsId, fingerprint, ...visible } = info;
     return visible;
   });
   ipcMain.handle("fox:error:accept-risk", (event, token) =>
-    event.senderFrame?.url.startsWith(ERROR_PAGE()) ? acceptCertificateRisk(token) : false);
+    isFromPage(event, ERROR_PAGE()) ? acceptCertificateRisk(token) : false);
   ipcMain.handle("fox:reader:article", (event, token) => {
-    if (!event.senderFrame?.url.startsWith(READER_PAGE())) return null;
+    if (!isFromPage(event, READER_PAGE())) return null;
     const article = readerArticles.get(token) ?? null;
     readerArticles.delete(token);
     return article;
@@ -2776,7 +2834,7 @@ function registerIpc() {
     if (!parsed || parsed.href !== url) return false;
     return tabManager.navigate(tabManager.getState().activeTabId, parsed.href);
   });
-  ipcMain.handle("fox:open-settings", (_event, section) => openSettingsWindow(typeof section === "string" && /^[a-z-]{1,30}$/u.test(section) ? section : undefined));
+  ipcMain.handle("fox:open-settings", (event, section) => fromUi(event) && openSettingsWindow(typeof section === "string" && /^[a-z-]{1,30}$/u.test(section) ? section : undefined));
   ipcMain.handle("fox:settings:forget-permission", async (event, { origin, key } = {}) => {
     if (event.sender !== settingsWindow?.webContents) return { ok: false };
     return { ok: permissionManager.forget(origin, key) };
@@ -2959,6 +3017,14 @@ function wireTabView(view, win) {
   }
 }
 
+// Esc pressed twice within 400 ms silences every tab in the window. Whether anything is open that
+// the Esc belongs to (a popup, the command bar, the find bar) is known to the browser UI, so the UI
+// is asked and decides; see the silence request handler in ui/app.mjs.
+function watchForDoubleEscape(win, input, consumed) {
+  if (!win.escTap.press(input, { consumed, now: Date.now() })) return;
+  if (!win.fox.uiView.webContents.isDestroyed()) win.fox.uiView.webContents.send("fox:silence-request");
+}
+
 function wireTabEvents(view, win) {
   // A page's own fullscreen (YouTube's button, any video's) covers the whole window, not just the
   // page area under the toolbar. Electron already makes the window itself fullscreen.
@@ -2975,10 +3041,13 @@ function wireTabEvents(view, win) {
     // Esc leaves a page's fullscreen, as in Chrome (the page itself is told, so its player updates).
     if (pageFullscreen && input.type === "keyDown" && input.key === "Escape") {
       event.preventDefault();
+      win.escTap.reset();
       void view.webContents.executeJavaScript("document.fullscreenElement && document.exitFullscreen()", true).catch(() => {});
       return;
     }
-    if (win.shortcuts(input, { fromPage: true })) event.preventDefault();
+    const handled = win.shortcuts(input, { fromPage: true });
+    if (handled) event.preventDefault();
+    watchForDoubleEscape(win, input, handled);
   });
   view.webContents.on("context-menu", (_event, params) => showContextMenu(view.webContents, params, { page: true }));
   const contentsId = view.webContents.id;
@@ -3061,6 +3130,7 @@ Object.defineProperties(ctx, {
   applyAccentTo: { get: () => applyAccentTo, configurable: true },
   splitForWindow: { get: () => win => win === currentWindow ? split : win.split, configurable: true },
   popupSettings: { get: () => () => cachedPageToolsSettings, configurable: true },
+  partitionFor: { get: () => partitionFor, configurable: true },
   popupMatchers: { get: () => popupMatchers, configurable: true },
   popupAdHost: { get: () => url => Boolean(contentBlocker?.isAdUrl(url)), configurable: true },
   allowPopupsOn: { get: () => allowPopupsOn, configurable: true },
@@ -3219,7 +3289,9 @@ app.whenReady().then(async () => {
     restoreTabs(extra);
   }
   useWindow(firstWindow);
-  if (saved.recovered) toast("Recovered your tabs from the last good save");
+  if (saved.recovered) toastWhenLoaded("Recovered your tabs from the last good save");
+  // A damaged settings or passwords file was set aside at startup; say so once.
+  for (const notice of [settingsStore.takeRecovery(), credentialStore.takeRecovery()]) if (notice) toastWhenLoaded(notice.message);
   firstWindow.fox.window.focus();
   // Squelch opens ready for typing on a new tab: the address bar keeps the keyboard even after the
   // page loads. A restored web page keeps the keyboard itself, like Chrome, so its address isn't
@@ -3245,7 +3317,7 @@ app.whenReady().then(async () => {
   }
   void updateJumpList();
   app.on("activate", () => { if (BaseWindow.getAllWindows().length === 0) app.quit(); });
-});
+}).catch(error => createStartupFailureHandler({ dialog, shell, app, profileDir: app.getPath("userData") })(error));
 
 function openQueuedTargets() {
   let targets = queuedOpenTargets.splice(0);

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pickTabsToArchive, archiveHours, createArchiveStore } from "../tab-archive.mjs";
@@ -68,4 +68,19 @@ test("last use updates on activation and survives session round trips", () => {
   manager.activateTab(first);
   assert.equal(manager.getState().tabs[0].lastUsedAt, 300);
   assert.equal(manager.getState().tabs[1].lastUsedAt, 300);
+});
+
+test("a damaged, empty or unreadable archive starts empty instead of stopping startup", () => {
+  const dir = mkdtempSync(join(tmpdir(), "fox-archive-"));
+  try {
+    for (const content of ["not json", '[{"url": "https://exa', "", "{}"]) {
+      const filePath = join(dir, "archived-tabs.json");
+      writeFileSync(filePath, content);
+      assert.deepEqual(createArchiveStore({ filePath, now: () => now }).list(), []);
+    }
+    // A folder where the file belongs fails with EISDIR, a non-damage error that used to be rethrown.
+    const folder = join(dir, "as-folder.json");
+    mkdirSync(folder);
+    assert.deepEqual(createArchiveStore({ filePath: folder, now: () => now }).list(), []);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
 });

@@ -477,3 +477,62 @@ test("session history survives a lazy restore and another save before activation
   const privateId = tabs.createTab("https://secret.example/", { workspaceId: "private", history });
   assert.equal(tabs.getSessionHistory(privateId), null);
 });
+
+// The address-bar spoof: a page opens a window, sends it to a trusted site, then back to about:blank
+// (which the opener can write into). The tab must stop showing the trusted address and padlock.
+test("the tab's address never outlives the page it named", () => {
+  const ownPage = url => url.startsWith("file:///C:/app/");
+  const { tabs, views } = openerFixture({ ownPage, localAddress: url => (url.startsWith("file:") && !ownPage(url) ? url : null), newTabPage: () => "file:///C:/app/ui/newtab.html#%5B%5D" });
+  tabs.createTab("https://evil.example");
+  const navigate = url => views[0].handlers.get("did-navigate")({}, url);
+  const state = () => tabs.getState().tabs[0];
+  navigate("https://accounts.example/login");
+  assert.equal(state().url, "https://accounts.example/login");
+  for (const url of ["about:blank", "data:text/html,<h1>Sign in</h1>", "blob:https://evil.example/1234", "chrome-error://chromewebdata/"]) {
+    navigate("https://accounts.example/login");
+    navigate(url);
+    assert.equal(state().url, "", `${url} must not keep the trusted address`);
+    assert.equal(state().localUrl, "");
+  }
+  // In-page moves of a blank page don't bring an old address back either.
+  navigate("https://accounts.example/login");
+  views[0].handlers.get("did-navigate-in-page")({}, "about:blank#top", true);
+  assert.equal(state().url, "");
+  // Squelch's own pages that stand for the address (error page, reader, PDF viewer) keep it...
+  navigate("https://down.example/");
+  navigate("file:///C:/app/ui/error.html#token");
+  assert.equal(state().url, "https://down.example/");
+  views[0].handlers.get("did-navigate-in-page")({}, "file:///C:/app/ui/error.html#other", true);
+  assert.equal(state().url, "https://down.example/");
+  // ...but the new tab page has no address.
+  navigate("file:///C:/app/ui/newtab.html#%5B%5D");
+  assert.equal(state().url, "");
+});
+
+test("a page cannot send its tab to data:, other sites' blobs, browser pages or files", () => {
+  const { tabs, views } = openerFixture();
+  tabs.createTab("https://bank.example");
+  views[0].webContents.getURL = () => "https://bank.example/";
+  const attempt = (url, extra = {}) => {
+    let blocked = false;
+    views[0].handlers.get("will-navigate")({ url, isMainFrame: true, preventDefault() { blocked = true; }, ...extra }, url);
+    return blocked;
+  };
+  assert.equal(attempt("https://next.example/"), false);
+  assert.equal(attempt("about:blank"), false);
+  assert.equal(attempt("blob:https://bank.example/1"), false);
+  assert.equal(attempt("blob:https://evil.example/1"), true);
+  assert.equal(attempt("data:text/html,x"), true);
+  assert.equal(attempt("chrome://gpu"), true);
+  assert.equal(attempt("file:///C:/Windows/win.ini"), true);
+  assert.equal(attempt("blob:https://evil.example/1", { isMainFrame: false }), false, "frames are left to Chromium's own rules");
+});
+
+test("view-source tabs keep showing the address they are the source of", () => {
+  const { tabs, views } = openerFixture();
+  const source = tabs.createTab("https://a.example/page");
+  tabs.viewSource(source);
+  const view = views.at(-1);
+  view.handlers.get("did-navigate")({}, "view-source:https://a.example/page");
+  assert.equal(tabs.getState().tabs.at(-1).url, "https://a.example/page");
+});

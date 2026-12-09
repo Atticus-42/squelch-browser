@@ -26,7 +26,7 @@ function withSeparators(groups) {
 // Builds an Electron menu template for a right-click. "&" marks the same underlined letter
 // Chrome uses (e.g. E for "Copy link address") so muscle memory carries over. `params` is Electron's context-menu
 // params; `actions` performs each command. Only http(s) links and images can be opened.
-export function buildContextMenuTemplate(params, { canGoBack = false, canGoForward = false, page = true, searchName = "DuckDuckGo", peek = false, archive = false, imageSearch = null, qr = false } = {}, actions) {
+export function buildContextMenuTemplate(params, { canGoBack = false, canGoForward = false, page = true, searchName = "DuckDuckGo", peek = false, archive = false, imageSearch = null, qr = false, squelch = false } = {}, actions) {
   const link = safeWebUrl(params?.linkURL);
   const image = params?.mediaType === "image" ? params.srcURL : "";
   const imageUrl = safeWebUrl(image);
@@ -115,5 +115,8 @@ export function buildContextMenuTemplate(params, { canGoBack = false, canGoForwa
     ...(qr && actions.showQr && /^https?:/u.test(params?.pageURL ?? "") ? [{ label: "QR code for this page", click: () => actions.showQr(params.pageURL) }] : [])
   ] : [];
 
-  return withSeparators([spellingGroup, linkGroup, imageGroup, videoGroup, editGroup, searchGroup, pageGroup]);
+  // Hides whatever was right-clicked on this site. Not offered inside text fields, where a click is for editing.
+  const squelchGroup = page && squelch && actions.squelchThis && !editable ? [{ label: "S&quelch this", click: () => actions.squelchThis(params?.x, params?.y) }] : [];
+
+  return withSeparators([spellingGroup, linkGroup, imageGroup, videoGroup, editGroup, searchGroup, pageGroup, squelchGroup]);
 }

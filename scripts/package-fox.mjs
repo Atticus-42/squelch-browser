@@ -7,12 +7,13 @@ import { createFoxPackageOptions } from './fox-package-config.mjs';
 import { availableElectronVersions, stableVersions } from '../fox/electron-updates.mjs';
 import { validateFoxPackage } from './fox-package-validation.mjs';
 
-// Puts the per-user installer scripts next to Squelch Browser.exe in the packaged folder.
+// Puts the per-user installer scripts next to Squelch Browser.exe in the packaged folder. The Inno
+// Setup script (squelch.iss) builds the separate setup program from this folder and isn't part of it.
 export async function copyInstaller(projectRoot, outputPath) {
   const source = path.join(projectRoot, 'scripts', 'installer');
   const outputExists = await stat(outputPath).then((info) => info.isDirectory(), () => false);
   if (!outputExists) return [];
-  const files = await readdir(source);
+  const files = (await readdir(source)).filter((file) => !/\.iss$/iu.test(file));
   for (const file of files) await cp(path.join(source, file), path.join(outputPath, file));
   return files;
 }

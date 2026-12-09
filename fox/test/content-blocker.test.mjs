@@ -4,7 +4,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { ANNOYANCE_LISTS, FILTER_LISTS, createBlocker, createFilterListStore, looksLikeFilterList, parseFilterList, siteOf } from "../content-blocker.mjs";
+import { ANNOYANCE_LISTS, FILTER_LISTS, createBlocker, createFilterListStore, looksLikeFilterList, parseFilterList, siteOf, wantedFilterLists } from "../content-blocker.mjs";
 
 test("siteOf uses private public suffixes while preserving local hosts and ports", () => {
   for (const [host, site] of [
@@ -172,4 +172,13 @@ test("uBlock Origin lists are part of the list set, download with their own head
   assert.equal(blocker.shouldBlock(request("ub.example")), false, "the Unbreak exception wins");
   assert.equal(blocker.categoryFor(request("ubprivacy.example")), "trackers");
   assert.equal(blocker.categoryFor(request("ads.example")), "ads");
+});
+
+test("filter lists are downloaded only while a protection that uses them is on", () => {
+  const off = { contentBlocking: false, cookieBanners: false, overlayBlocker: false, popupBlocker: false };
+  assert.deepEqual(wantedFilterLists(off), { filters: false, cookies: false, annoyances: false });
+  assert.deepEqual(wantedFilterLists({ ...off, contentBlocking: true }), { filters: true, cookies: false, annoyances: false });
+  assert.deepEqual(wantedFilterLists({ ...off, cookieBanners: true }), { filters: false, cookies: true, annoyances: false });
+  assert.deepEqual(wantedFilterLists({ ...off, overlayBlocker: true }), { filters: false, cookies: false, annoyances: true });
+  assert.deepEqual(wantedFilterLists({ ...off, popupBlocker: true }), { filters: true, cookies: true, annoyances: true }, "pop-up rules live in all three lists");
 });

@@ -1,0 +1,56 @@
+# Builds and publishes a release when a version tag is pushed (see RELEASING.md).
+# The tag (for example v0.2.0) must match the version in package.json.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Check the tag matches package.json
+        run: |
+          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          if ("v$version" -ne $env:GITHUB_REF_NAME) {
+            throw "Tag $env:GITHUB_REF_NAME does not match package.json version $version"
+          }
+
+      - run: npm ci
+
+      - run: npm test
+
+      - name: Package Squelch Browser
+        run: npm run package:fox:win32-x64
+
+      - name: Install Inno Setup
+        run: choco install innosetup --no-progress -y
+
+      # Writes dist/release: the installer, the ZIP edition and SHA256SUMS.txt.
+      - name: Build the installer, ZIP and checksums
+        run: node scripts/build-installer.mjs --zip
+
+      - name: Create the GitHub release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          $assets = Get-ChildItem dist/release -File | ForEach-Object { $_.FullName }
+          $options = @()
+          # A version with a dash (0.2.0-beta.1) is a pre-release; GitHub's "latest release", which
+          # Squelch's update notice reads, skips those.
+          if ($version -match '-') { $options += '--prerelease' }
+          gh release create $env:GITHUB_REF_NAME @assets --title "Squelch Browser $version" --generate-notes --verify-tag @options

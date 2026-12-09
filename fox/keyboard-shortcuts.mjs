@@ -15,6 +15,7 @@ export const SHORTCUTS = Object.freeze({
   reload: "Ctrl+R",
   "hard-reload": "Ctrl+Shift+R",
   "stop-loading": "Esc",
+  "silence-tabs": "Esc Esc",
   home: "Alt+Home",
   devtools: "F12",
   "view-source": "Ctrl+U",

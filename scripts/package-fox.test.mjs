@@ -67,12 +67,15 @@ test('copies the installer scripts next to Squelch Browser.exe', async (t) => {
   const projectRoot = await createProject(t);
   await mkdir(path.join(projectRoot, 'scripts', 'installer'), { recursive: true });
   await writeFile(path.join(projectRoot, 'scripts', 'installer', 'Install-Fox.ps1'), 'install');
+  // The Inno Setup script builds the setup program from the package; it doesn't ship inside it.
+  await writeFile(path.join(projectRoot, 'scripts', 'installer', 'squelch.iss'), 'script');
   const output = path.join(projectRoot, 'dist', 'Squelch Browser-win32-x64');
   assert.deepEqual(await copyInstaller(projectRoot, output), [], 'nothing to do before packaging produced the folder');
   await mkdir(output, { recursive: true });
   assert.deepEqual(await copyInstaller(projectRoot, output), ['Install-Fox.ps1']);
   const { readFile } = await import('node:fs/promises');
   assert.equal(await readFile(path.join(output, 'Install-Fox.ps1'), 'utf8'), 'install');
+  assert.equal(await readFile(path.join(output, 'squelch.iss'), 'utf8').catch(() => null), null);
 });
 
 test('packaging omits build metadata even when build environment values are set', async t => {

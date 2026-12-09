@@ -1,32 +1,42 @@
-import { randomUUID } from "node:crypto";
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
-import { dirname } from "node:path";
+import { describeRecovery, readJsonRecovering, writeJsonAtomic } from "./json-recovery.mjs";
 
 
-export function createSettingsStore({ filePath, safeStorage }) {
+// Throws SyntaxError/TypeError for damaged content (see json-recovery.mjs); never returns a half-valid value.
+function parseSettings(raw) {
+  const value = JSON.parse(raw);
+  if (!value || typeof value !== "object" || Array.isArray(value)) throw new TypeError("Invalid settings file");
+  return value;
+}
+
+function emptySettings() {
+  return {};
+}
+
+export function createSettingsStore({ filePath, safeStorage, now = Date.now }) {
   if (typeof filePath !== "string" || !filePath) throw new TypeError("A settings file path is required");
   let queue = Promise.resolve();
-  let loaded;
+  let state = null;
+  let inFlight = null;
+  let recovery = null;
 
-  async function read() {
-    if (!loaded) {
-      loaded = readFile(filePath, "utf8").then(raw => {
-        const value = JSON.parse(raw);
-        return value;
-      }).catch(error => {
-        if (error.code === "ENOENT") return {};
-        throw error;
-      });
-    }
-    return loaded;
+  // A damaged file is set aside and replaced by the last good backup (or defaults), so a bad
+  // settings.json can never stop Squelch from opening. Only a successful read is remembered: a
+  // failed one (say, a locked file) is tried again on the next call instead of failing forever.
+  function read() {
+    if (state) return Promise.resolve(state);
+    inFlight ??= readJsonRecovering({ filePath, parse: parseSettings, empty: emptySettings, now })
+      .then(result => {
+        state = result.value;
+        if (result.recovery) recovery = result.recovery;
+        return state;
+      })
+      .finally(() => { inFlight = null; });
+    return inFlight;
   }
 
   async function persist(value) {
-    await mkdir(dirname(filePath), { recursive: true });
-    const temporary = `${filePath}.${randomUUID()}.tmp`;
-    await writeFile(temporary, JSON.stringify(value), { mode: 0o600 });
-    await rename(temporary, filePath);
-    loaded = Promise.resolve(value);
+    await writeJsonAtomic({ filePath, text: JSON.stringify(value), backup: true, parse: parseSettings });
+    state = value;
   }
 
   function mutate(change) {
@@ -41,6 +51,12 @@ export function createSettingsStore({ filePath, safeStorage }) {
   }
 
   return {
+    // The one-time notice that damaged settings were reset ({ message, movedTo, restoredFromBackup }), or null.
+    takeRecovery() {
+      const notice = recovery && { ...recovery, message: describeRecovery("settings", recovery) };
+      recovery = null;
+      return notice;
+    },
     async load() {
       await queue;
       const settings = await read();

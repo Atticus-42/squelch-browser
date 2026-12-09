@@ -1,6 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
-import { dirname } from "node:path";
+import { describeRecovery, readJsonRecovering, writeJsonAtomic } from "./json-recovery.mjs";
 
 import { currentTotp, parseTotp, serializeTotp } from "./totp.mjs";
 
@@ -14,34 +13,41 @@ function exactOrigin(value) {
   }
 }
 
+// Throws TypeError/SyntaxError for damaged content (see json-recovery.mjs).
+function parseCredentials(raw) {
+  const value = JSON.parse(raw);
+  if (!Array.isArray(value?.credentials) || value.credentials.some(item =>
+    !item || typeof item.id !== "string" || !exactOrigin(item.origin) ||
+    typeof item.username !== "string" || typeof item.encryptedPassword !== "string"
+  )) throw new TypeError("Invalid credential store");
+  return value;
+}
+
 export function createCredentialStore({ filePath, safeStorage, now = Date.now }) {
   if (typeof filePath !== "string" || !filePath) throw new TypeError("A credential file path is required");
   let queue = Promise.resolve();
-  let loaded;
+  let state = null;
+  let inFlight = null;
+  let recovery = null;
 
-  async function read() {
-    if (!loaded) {
-      loaded = readFile(filePath, "utf8").then(raw => {
-        const value = JSON.parse(raw);
-        if (!Array.isArray(value.credentials) || value.credentials.some(item =>
-          !item || typeof item.id !== "string" || !exactOrigin(item.origin) ||
-          typeof item.username !== "string" || typeof item.encryptedPassword !== "string"
-        )) throw new TypeError("Invalid credential store");
-        return value;
-      }).catch(error => {
-        if (error.code === "ENOENT") return { credentials: [] };
-        throw error;
-      });
-    }
-    return loaded;
+  // A damaged file is set aside (kept, never deleted) and the store starts empty, so it can't
+  // lock the password manager out for good. No .bak is kept: a deleted password must stay deleted.
+  // Only a successful read is remembered; a failed one is tried again next time.
+  function read() {
+    if (state) return Promise.resolve(state);
+    inFlight ??= readJsonRecovering({ filePath, parse: parseCredentials, empty: () => ({ credentials: [] }), backup: false, now })
+      .then(result => {
+        state = result.value;
+        if (result.recovery) recovery = result.recovery;
+        return state;
+      })
+      .finally(() => { inFlight = null; });
+    return inFlight;
   }
 
   async function persist(value) {
-    await mkdir(dirname(filePath), { recursive: true });
-    const temporary = `${filePath}.${randomUUID()}.tmp`;
-    await writeFile(temporary, JSON.stringify(value), { mode: 0o600 });
-    await rename(temporary, filePath);
-    loaded = Promise.resolve(value);
+    await writeJsonAtomic({ filePath, text: JSON.stringify(value) });
+    state = value;
   }
 
   function mutate(change) {
@@ -71,6 +77,12 @@ export function createCredentialStore({ filePath, safeStorage, now = Date.now })
   const wantsTotp = totp => typeof totp === "string" && totp.trim() !== "";
 
   return {
+    // The one-time notice that a damaged passwords file was set aside, or null.
+    takeRecovery() {
+      const notice = recovery && { ...recovery, message: describeRecovery("passwords", recovery) };
+      recovery = null;
+      return notice;
+    },
     async list() {
       await queue;
       return (await read()).credentials.map(({ id, origin, username, encryptedTotp }) => ({ id, origin, username, ...(encryptedTotp ? { hasTotp: true } : {}) }));

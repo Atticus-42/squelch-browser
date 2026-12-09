@@ -3,6 +3,11 @@
 // Electron supports the newest three major versions; older ones get no fixes at all.
 
 export const SUPPORTED_MAJORS = 3;
+
+// May Squelch ask the npm registry / GitHub for new Electron versions right now? Never without a build
+// (public edition, or running from source); on a schedule only while updates are not "off"; a person
+// pressing "Check now" is a request of their own, so that works whatever the mode.
+export const engineCheckAllowed = ({ hasBuild, mode, manual = false }) => Boolean(hasBuild) && (manual || mode !== "off");
 const NPM_URL = "https://registry.npmjs.org/electron";
 const CASTLABS_URL = "https://api.github.com/repos/castlabs/electron-releases/releases?per_page=40";
 

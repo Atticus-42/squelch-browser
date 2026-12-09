@@ -6,9 +6,16 @@ import { basename, dirname, extname, join } from "node:path";
 import { createDownloadJob, createRateLimiter, DEFAULT_CONNECTIONS } from "./download-engine.mjs";
 import { isExpiredLink, matchesRefresh, REFRESH_WINDOW_MS, statusFromMessage } from "./download-refresh.mjs";
 import { createHlsJob } from "./hls.mjs";
+import { markFromWeb } from "./mark-of-the-web.mjs";
 
 const RESERVED = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/iu;
-const RISKY = new Set([".exe", ".msi", ".msix", ".bat", ".cmd", ".com", ".scr", ".ps1", ".vbs", ".vbe", ".js", ".jse", ".wsf", ".hta", ".lnk", ".reg", ".jar", ".appx"]);
+// Files that run code when opened: programs and scripts, shortcuts, disk images (they mount and hide
+// what is inside from Mark of the Web), Office files with macros, help and control-panel files.
+const RISKY = new Set([
+  ".exe", ".msi", ".msix", ".msp", ".bat", ".cmd", ".com", ".scr", ".pif", ".ps1", ".vbs", ".vbe", ".js", ".jse", ".wsf", ".wsh", ".sct", ".hta",
+  ".lnk", ".url", ".scf", ".appref-ms", ".application", ".settingcontent-ms", ".reg", ".jar", ".appx", ".appxbundle", ".msixbundle",
+  ".iso", ".img", ".vhd", ".vhdx", ".chm", ".cpl", ".msc", ".one", ".docm", ".dotm", ".xlsm", ".xltm", ".xlam", ".xll", ".pptm", ".potm", ".ppam"
+]);
 const MAX_HISTORY = 500;
 
 // IDM-style categories, used for filtering and (optionally) sorting into folders.
@@ -83,8 +90,11 @@ export const PRIVATE_PARTITION = "fox-private";
 
 export function createDownloadManager({
   downloadsDir, exists, stateFile = null, fetchFor = () => fetch, onChange = () => {}, onDone = () => {},
-  onQueueFinished = () => {}, onNotice = () => {}, now = Date.now, options = {}
+  onQueueFinished = () => {}, onNotice = () => {}, now = Date.now, options = {}, markFile = markFromWeb
 }) {
+  // Every finished file from the web gets Windows' Mark of the Web (see mark-of-the-web.mjs); it never fails.
+  const mark = (path, { url = "", referrer = "", private: isPrivate = false }) =>
+    Promise.resolve(markFile(path, { url, referrer, isPrivate: Boolean(isPrivate) })).catch(() => false);
   const records = new Map();
   const jobs = new Map();
   const reserved = new Set();
@@ -238,7 +248,9 @@ export function createDownloadManager({
       record.total = record.total > 0 ? record.total : record.received;
       record.finishedAt = now();
       reserved.delete(record.savePath);
-      onDone(snapshot(record));
+      // The next download starts at once; "done" (which may open the file) waits for the mark.
+      const finished = snapshot(record);
+      void mark(record.savePath, record).then(() => onDone(finished));
     } else if (result.status === "restart") {
       // The file changed on the server: start over rather than join two versions.
       record.jobState = null;
@@ -350,6 +362,7 @@ export function createDownloadManager({
         record.speed = 0;
         record.stage = "";
         record.finishedAt = now();
+        void mark(savePath, record);
         changed();
       },
       fail(message) {
@@ -368,6 +381,7 @@ export function createDownloadManager({
     try {
       await mkdir(dirname(savePath), { recursive: true });
       await writeFile(savePath, bytes);
+      await mark(savePath, { url, private: isPrivate });
     } finally {
       reserved.delete(savePath);
     }

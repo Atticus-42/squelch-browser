@@ -426,6 +426,21 @@ body.vertical #bookmark-bar .bookmark-all { background: var(--fox-chrome); box-s
 #palette-results li { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 8px; cursor: pointer; }
 #palette-results li[aria-selected="true"] { background: var(--fox-surface-hover); }
 #palette-results .kind { flex: 0 0 64px; color: var(--fox-faint); font-size: 11px; text-transform: uppercase; letter-spacing: .04em; }
+/* Actions are most of the list, so they get a quiet glyph instead of repeating a word. */
+#palette-results .kind.glyph { display: flex; align-items: center; padding-left: 6px; }
+#palette-results .kind.glyph svg.i { width: 14px; height: 14px; }
+#palette-results li[aria-selected="true"] .kind.glyph { color: var(--fox-orange-light); }
+/* The Focus session row: 25, 50 and 90 sit inline and Left/Right choose between them. */
+#palette-results .choices { flex: 0 0 auto; display: flex; gap: 2px; padding: 1px; border: 1px solid var(--fox-border); border-radius: 999px; }
+#palette-results .choice { min-width: 28px; padding: 0 7px; line-height: 17px; border-radius: 999px; color: var(--fox-muted); font-size: 12px; text-align: center; cursor: pointer; }
+#palette-results .choice:hover { color: var(--fox-text); }
+#palette-results .choice[data-selected="true"] { background: var(--fox-border); color: var(--fox-text); font-weight: 600; }
+/* A thin bar in the theme's colours, without the native arrow buttons. */
+#palette-results::-webkit-scrollbar { width: 10px; }
+#palette-results::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
+#palette-results::-webkit-scrollbar-track { background: transparent; }
+#palette-results::-webkit-scrollbar-thumb { border: 3px solid transparent; border-radius: 6px; background: color-mix(in srgb, var(--fox-faint) 55%, transparent); background-clip: padding-box; }
+#palette-results::-webkit-scrollbar-thumb:hover { background: color-mix(in srgb, var(--fox-muted) 80%, transparent); background-clip: padding-box; }
 #palette-results .label { flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 #palette-results .detail { color: var(--fox-faint); margin-left: 6px; }
 #palette-results kbd { flex: 0 0 auto; padding: 1px 6px; border: 1px solid var(--fox-border); border-radius: 4px; color: var(--fox-muted); font: 11px "Segoe UI", sans-serif; }

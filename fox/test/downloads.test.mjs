@@ -88,6 +88,8 @@ test("downloads added URLs, respecting the simultaneous limit and sorting into t
   manager.add({ url: `${base}/b/archive.zip` });
   await waitFor(manager, item => item.fileName === "archive (1).zip" && item.state === "completed");
   assert.equal(maxActive, 1, "only one ran at a time");
+  // "Done" follows marking the file as downloaded, which Windows' virus scan can slow by a few seconds.
+  for (let waited = 0; finished.length < 2 && waited < 15_000; waited += 50) await new Promise(resolve => setTimeout(resolve, 50));
   assert.deepEqual(finished.sort(), ["archive (1).zip", "archive.zip"]);
   assert.ok((await readFile(join(dir, "Compressed", "archive.zip"))).equals(BODY));
 });
@@ -150,4 +152,35 @@ test("takes over Chromium downloads only when a fresh request returns the same f
 
   assert.equal(await manager.takeOver(fakeItem(`${base}/other.zip`, { total: 999 }), { url: `${base}/other.zip` }), false, "different size");
   assert.equal(await manager.takeOver(fakeItem(`${base}/page`, { total: 0 }), { url: `${base}/page` }), false, "page instead of the file");
+});
+
+test("every file Squelch writes from the web gets Windows' Mark of the Web", async t => {
+  const base = await fileServer(t);
+  const dir = await workdir(t);
+  const marked = [];
+  const manager = createDownloadManager({
+    downloadsDir: dir, exists: existsSync, markFile: async (path, details) => { marked.push({ path, ...details }); return true; }
+  });
+  // Squelch's own download engine.
+  manager.add({ url: `${base}/setup.zip?token=1`, referrer: "https://site.example/page" });
+  await waitFor(manager, item => item.state === "completed");
+  await new Promise(resolve => setTimeout(resolve, 20));
+  assert.deepEqual(marked.at(-1), { path: join(dir, "setup.zip"), url: `${base}/setup.zip?token=1`, referrer: "https://site.example/page", isPrivate: false });
+  // Files Squelch made itself from a web image.
+  const saved = await manager.saveBytes({ url: "https://site.example/cat.webp", fileName: "cat.jpg", bytes: Buffer.from("jpg"), isPrivate: true });
+  assert.deepEqual(marked.at(-1), { path: saved.savePath, url: "https://site.example/cat.webp", referrer: "", isPrivate: true });
+  // A download yt-dlp made.
+  const external = manager.startExternal({ url: "https://video.example/watch?v=1", fileName: "Video.mp4" });
+  external.done(join(dir, "Video.mp4"));
+  await new Promise(resolve => setTimeout(resolve, 20));
+  assert.deepEqual(marked.at(-1), { path: join(dir, "Video.mp4"), url: "https://video.example/watch?v=1", referrer: "", isPrivate: false });
+  assert.equal(marked.length, 3);
+});
+
+test("disk images, macro documents and other launchable files are flagged as risky", () => {
+  for (const name of ["a.iso", "a.img", "a.vhd", "a.vhdx", "a.chm", "a.cpl", "a.msc", "a.docm", "a.xlsm", "a.pptm", "a.one", "a.sct", "a.wsh", "a.url", "a.ps1", "a.appref-ms", "a.settingcontent-ms", "a.pif", "a.scf", "a.xll", "a.dotm"]) {
+    assert.equal(isRiskyFile(name), true, name);
+  }
+  // Opened in the default browser or a viewer, not run: no "can run programs" warning.
+  for (const name of ["a.pdf", "a.zip", "a.mp4", "a.txt", "a.png", "a.html", "a.svg"]) assert.equal(isRiskyFile(name), false, name);
 });

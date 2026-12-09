@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { pickTabsToSleep, shouldStayAwake } from "../memory-saver.mjs";
+import { pickTabsToSleep, pickTabsToSleepInWindows, shouldStayAwake } from "../memory-saver.mjs";
 import { createTabManager } from "../tabs.mjs";
 
 const HOUR = 3_600_000;
@@ -78,4 +78,31 @@ test("a tab with unfinished typing or a picture-in-picture video stays awake", (
   assert.equal(shouldStayAwake({ safetyKnown: true, unsavedInput: false, pictureInPicture: false }), false);
   assert.equal(shouldStayAwake({ safetyKnown: false }), false, "a page that didn't answer the check can still sleep");
   assert.equal(shouldStayAwake(null), false);
+});
+
+test("memory saver covers every window, each with its own active tab and split", () => {
+  const now = 10 * HOUR;
+  const idle = now - 2 * HOUR;
+  const windows = [
+    { id: "w1", activeTabId: "a1", split: { left: "a1", right: "s1" }, tabs: [
+      { id: "a1", url: "https://a.example/", hiddenAt: idle },
+      { id: "s1", url: "https://split.example/", hiddenAt: idle },
+      { id: "old1", url: "https://old.example/", hiddenAt: idle }
+    ] },
+    { id: "w2", activeTabId: "a2", split: null, tabs: [
+      // Another window's split means nothing here; only a window's own split protects its tabs.
+      { id: "s1x", url: "https://other.example/", hiddenAt: idle },
+      { id: "a2", url: "https://b.example/", hiddenAt: idle },
+      { id: "old2", url: "https://old2.example/", hiddenAt: idle },
+      { id: "music2", url: "https://music.example/", hiddenAt: idle }
+    ] },
+    { id: "w3", activeTabId: null, tabs: [{ id: "only", url: "https://c.example/", hiddenAt: now - 60_000 }] }
+  ];
+  const picked = pickTabsToSleepInWindows({ windows, now, minutes: 60, isAudible: id => id === "music2" });
+  assert.deepEqual(picked, [
+    { windowId: "w1", tabId: "old1" },
+    { windowId: "w2", tabId: "s1x" },
+    { windowId: "w2", tabId: "old2" }
+  ]);
+  assert.deepEqual(pickTabsToSleepInWindows({ windows: [], now, minutes: 60 }), []);
 });

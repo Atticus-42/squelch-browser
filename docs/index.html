@@ -23,7 +23,7 @@
   h1 { margin:0 0 18px; font:800 clamp(40px,6.4vw,72px)/1.02 "Segoe UI Variable Display","Segoe UI",system-ui,sans-serif; letter-spacing:-.025em; text-wrap:balance; }
   .lead { margin:0 0 28px; max-width:34em; color:var(--muted); font-size:19px; }
   .hero > img { width:100%; height:auto; max-width:380px; justify-self:center; }
-  .button { display:inline-block; padding:15px 26px; background:var(--bolt); color:var(--ink); font-weight:700; text-decoration:none; border-radius:4px; }
+  .button { display:inline-block; padding:15px 26px; background:var(--bolt); color:var(--ink); font-weight:700; text-decoration:none; border-radius:7px; }
   .button:hover { background:#ffe352; }
   a:focus-visible, summary:focus-visible { outline:3px solid var(--bolt); outline-offset:3px; }
   .fine { margin:14px 0 0; color:var(--muted); font-size:15px; }
@@ -38,7 +38,14 @@
   li { margin:10px 0; }
   .note { margin-top:26px; padding:18px 20px; max-width:46em; background:var(--panel); border:1px solid var(--line); border-radius:8px; color:var(--muted); }
   .note b { color:var(--text); }
-  code { font:14px/1.5 Consolas,monospace; overflow-wrap:anywhere; }
+  code, .mono { font:14px/1.5 "Cascadia Mono",Consolas,monospace; overflow-wrap:anywhere; }
+  .intro { color:var(--muted); max-width:46em; margin:0 0 20px; }
+  table { width:100%; border-collapse:collapse; font-size:15px; }
+  th, td { text-align:left; vertical-align:top; padding:12px 16px 12px 0; border-top:1px solid var(--line); }
+  th { color:var(--muted); font-weight:600; }
+  td:first-child { color:var(--text); }
+  td { color:var(--muted); }
+  @media (max-width:760px) { thead { display:none; } tr, td { display:block; } tr { padding:12px 0; border-top:1px solid var(--line); } td { border:0; padding:2px 0; } td:first-child { font-weight:600; } }
   footer { padding:28px 0 48px; border-top:1px solid var(--line); color:var(--muted); font-size:15px; }
   @media (max-width:760px) { .hero, dl { grid-template-columns:1fr; } .hero { padding-top:20px; } .hero > img { grid-row:1; justify-self:start; max-width:150px; } section { padding:40px 0; } }
 </style>
@@ -49,19 +56,21 @@
   <main>
     <div class="hero">
       <div>
-        <h1>Cut the noise. Keep the web.</h1>
-        <p class="lead">Squelch is a free Windows browser that blocks ads and trackers, translates pages on your own PC, and hides its toolbars when you want the whole screen.</p>
-        <a class="button" href="https://github.com/Atticus-42/squelch-browser/releases/download/v0.1.0/Squelch-Browser-0.1.0-win-x64.zip">Download for Windows</a>
-        <p class="fine">Version 0.1.0, 64-bit, about 160 MB. <a href="#install">How to install</a></p>
+        <h1>Quiet until it matters.</h1>
+        <p class="lead">Squelch is a free Windows browser that holds back what you didn't ask for: ads, trackers, pop-ups, cookie banners and noisy tabs. It lists every connection it makes on its own, and each one can be turned off.</p>
+        <a class="button" href="https://github.com/Atticus-42/squelch-browser/releases/download/v0.1.0/Squelch-Browser-Setup-0.1.0.exe">Download for Windows</a>
+        <p class="fine mono">0.1.0 · 64-bit · not code-signed yet · <a href="https://github.com/Atticus-42/squelch-browser/releases/latest">ZIP and checksums</a></p>
       </div>
       <img src="squelch.png" width="512" height="512" alt="Squelch logo: a black panther biting a yellow lightning bolt">
     </div>
-    <img class="shot" src="settings.png" width="1440" height="743" alt="Squelch settings, with theme, accent color and layout choices">
+    <img class="shot" src="command-bar.png" width="1440" height="765" alt="Squelch's command bar: search tabs, bookmarks and actions from one box">
 
     <section>
       <h2>What it does</h2>
       <dl>
-        <div><dt>Blocks ads and trackers</dt><dd>Built in, along with fingerprint protection, HTTPS-only mode and encrypted DNS.</dd></div>
+        <div><dt>Blocks ads and trackers</dt><dd>Built in, along with pop-up and cookie-banner blocking, fingerprint protection, HTTPS-only mode and encrypted DNS.</dd></div>
+        <div><dt>Squelch this</dt><dd>Right-click anything annoying on a page and it stays hidden on that site. Undo it any time.</dd></div>
+        <div><dt>Silence, now</dt><dd>Press Esc twice and every tab goes quiet. Press Undo and they come back.</dd></div>
         <div><dt>Gets out of the way</dt><dd>Press Ctrl+Alt+C and the page fills the window. Point at the top edge to bring the tabs back.</dd></div>
         <div><dt>Translates on your PC</dt><dd>Uses the same engine as Firefox. Page text is never sent anywhere.</dd></div>
         <div><dt>Brings your tabs back</dt><dd>Recovers from the last good save, and Back still works after a restart.</dd></div>
@@ -72,15 +81,33 @@
       </dl>
     </section>
 
+    <section id="connections">
+      <h2>What Squelch connects to</h2>
+      <p class="intro">Besides the sites you visit, these are the only connections Squelch makes on its own. A test in the source code fails if a new one is added without being listed.</p>
+      <table>
+        <thead><tr><th>Connection</th><th>When</th><th>Turn it off</th></tr></thead>
+        <tbody>
+          <tr><td>Filter lists (easylist.to, ublockorigin.github.io, fanboy.co.nz)</td><td>At most every 4 days, only while a protection that uses them is on</td><td>Settings &gt; Privacy</td></tr>
+          <tr><td>New version check (api.github.com)</td><td>Once a day</td><td>Settings &gt; Updates</td></tr>
+          <tr><td>Search suggestions (duckduckgo.com)</td><td>As you type in the address bar, never in private windows</td><td>Settings &gt; Search</td></tr>
+          <tr><td>Translation language packs (Mozilla)</td><td>A small language list when a page is in another language; a pack only when you translate</td><td>No switch for the language list yet (it is small and cached for 7 days); packs download only when you translate</td></tr>
+          <tr><td>SponsorBlock and dislike counts</td><td>Only on YouTube videos</td><td>Settings &gt; Built-in tools</td></tr>
+          <tr><td>Encrypted DNS provider</td><td>Only if you choose one</td><td>Settings &gt; Privacy</td></tr>
+          <tr><td>Extension updates (Google)</td><td>Only while you have Chrome extensions installed</td><td>Remove the extensions</td></tr>
+          <tr><td>Video tools (yt-dlp, FFmpeg from github.com)</td><td>Only after you agree, the first time you download a video</td><td>Decline the prompt</td></tr>
+        </tbody>
+      </table>
+    </section>
+
     <section id="install">
       <h2>Install</h2>
       <ol>
-        <li>Download the ZIP, then right-click it and choose <b>Extract All</b>.</li>
-        <li>Open the extracted folder and double-click <b>Install Squelch Browser</b>. No administrator rights needed.</li>
-        <li>Squelch opens, with shortcuts in the Start menu and on the desktop. Remove it any time in Settings &gt; Apps.</li>
+        <li>Download <b>Squelch-Browser-Setup</b> and run it. No administrator rights needed.</li>
+        <li>Squelch opens, with a Start menu shortcut. Remove it any time in Settings &gt; Apps.</li>
+        <li>To bring your bookmarks and history from Chrome or Edge, use Settings &gt; Bookmarks and import.</li>
       </ol>
-      <p class="note"><b>Windows may warn you.</b> Squelch isn't code-signed yet, so Windows can show "unknown publisher". To check your download, run <code>Get-FileHash</code> on the ZIP in PowerShell and compare it with:<br><code>956AE4FC10F4F6E8AD7786B8DF4494B5022F7736F0D2B71F9C5857E99B9EC1BE</code></p>
-      <p class="note"><b>Before you switch.</b> This is an early version. It doesn't update itself, so check here for new ones. Streaming services that need DRM, such as Netflix, won't play.</p>
+      <p class="note"><b>Windows may warn you.</b> Squelch isn't code-signed yet, so SmartScreen can say "unknown publisher". Choose <b>More info</b>, then <b>Run anyway</b>. To check your download first, run <code>Get-FileHash</code> on it in PowerShell and compare the result with <code>SHA256SUMS.txt</code> on the <a href="https://github.com/Atticus-42/squelch-browser/releases/latest">release page</a>.</p>
+      <p class="note"><b>Known limits.</b> This is an early version for Windows 10 and 11 only. Squelch tells you when a new version is out; it doesn't install updates by itself yet. Streaming services that need DRM, such as Netflix, won't play.</p>
     </section>
   </main>
   <footer>Squelch Browser is free software under GPL-3.0. <a href="https://github.com/Atticus-42/squelch-browser">Source code</a> and <a href="https://github.com/Atticus-42/squelch-browser/blob/main/THIRD-PARTY-NOTICES.md">third-party notices</a>.</footer>

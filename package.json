@@ -8,7 +8,8 @@
     "test": "node --test",
     "fox": "electron fox/main.mjs",
     "package:fox:win32-x64": "node scripts/package-fox.mjs",
-    "install:fox": "node scripts/install-fox.mjs"
+    "install:fox": "node scripts/install-fox.mjs",
+    "build:installer": "node scripts/build-installer.mjs"
   },
   "engines": {
     "node": ">=24"

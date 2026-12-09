@@ -1,0 +1,158 @@
+; Inno Setup script for the Squelch Browser installer (Squelch-Browser-Setup-<version>.exe).
+; Build it with: node scripts/build-installer.mjs   (it passes the defines below to ISCC)
+;
+;   AppVersion     required   version text, from package.json
+;   SourceDir      required   the packaged folder ("Squelch Browser-win32-x64")
+;   OutputDir      optional   where the setup .exe goes (default: next to this script)
+;   NumericVersion optional   a.b.c.d for the file's version resource
+;   LicenseFile    optional   text shown before installing
+;   IconFile       optional   defaults to fox\assets\squelch.ico
+;   Sandbox        optional   a separate "test" identity (own AppId, folder, shortcuts and registry
+;                             keys) so an installer can be tried without touching a real install
+;
+; Per-user, no administrator rights: files go to %LOCALAPPDATA%\Programs\Squelch Browser and every
+; registry key is under HKEY_CURRENT_USER. The key list matches fox/default-browser-registry.mjs and
+; scripts/installer/Install-Fox.ps1 (a test keeps the three in step). The ZIP with Install-Fox.ps1
+; still works; this installer replaces such an install in place.
+
+#ifndef AppVersion
+  #error AppVersion is required, for example: ISCC /DAppVersion=0.1.0 /DSourceDir=... squelch.iss
+#endif
+#ifndef SourceDir
+  #error SourceDir is required: the packaged "Squelch Browser-win32-x64" folder
+#endif
+#ifndef OutputDir
+  #define OutputDir SourcePath
+#endif
+#ifndef IconFile
+  #define IconFile SourcePath + "..\..\fox\assets\squelch.ico"
+#endif
+
+#ifdef Sandbox
+  #define Suffix "Test"
+  #define DisplayName "Squelch Browser (test)"
+  #define FolderName "Squelch Browser Test"
+  #define OutputSuffix "-test"
+#else
+  #define Suffix ""
+  #define DisplayName "Squelch Browser"
+  #define FolderName "Squelch Browser"
+  #define OutputSuffix ""
+#endif
+#define ExeName "Squelch Browser.exe"
+
+[Setup]
+#ifdef Sandbox
+AppId={{9E2C41D7-5A0B-4C7E-8F13-6B7D0A52C9E4}
+#else
+AppId={{50B08E36-7B7A-41F9-AC3D-CFE3E3F89D7E}
+#endif
+AppName={#DisplayName}
+AppVersion={#AppVersion}
+AppVerName={#DisplayName} {#AppVersion}
+AppPublisher=Squelch Browser
+AppPublisherURL=https://github.com/Atticus-42/squelch-browser
+AppSupportURL=https://github.com/Atticus-42/squelch-browser/issues
+AppUpdatesURL=https://github.com/Atticus-42/squelch-browser/releases
+DefaultDirName={localappdata}\Programs\{#FolderName}
+DisableProgramGroupPage=yes
+DisableDirPage=yes
+PrivilegesRequired=lowest
+ArchitecturesAllowed=x64compatible
+ArchitecturesInstallIn64BitMode=x64compatible
+MinVersion=10.0.17763
+OutputDir={#OutputDir}
+OutputBaseFilename=Squelch-Browser-Setup-{#AppVersion}{#OutputSuffix}
+SetupIconFile={#IconFile}
+UninstallDisplayIcon={app}\{#ExeName}
+UninstallDisplayName={#DisplayName}
+Compression=lzma2/max
+SolidCompression=yes
+WizardStyle=modern
+; Close a running Squelch before its files are replaced (Windows' Restart Manager finds exactly the
+; programs holding files in the install folder), and start it again afterwards where possible.
+CloseApplications=yes
+RestartApplications=yes
+#ifdef NumericVersion
+VersionInfoVersion={#NumericVersion}
+VersionInfoProductVersion={#NumericVersion}
+#endif
+VersionInfoProductName={#DisplayName}
+VersionInfoDescription={#DisplayName} setup
+#ifdef LicenseFile
+; Shown for information; the GPL asks for no acceptance, so there is no "I accept" page.
+InfoBeforeFile={#LicenseFile}
+#endif
+
+[Languages]
+Name: "english"; MessagesFile: "compiler:Default.isl"
+
+[Tasks]
+Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
+
+[Files]
+; The ZIP edition's own installer scripts are not needed (and Uninstall-Fox.ps1 would remove the wrong thing).
+Source: "{#SourceDir}\*"; DestDir: "{app}"; Excludes: "Install-Fox.ps1,Uninstall-Fox.ps1,Install Squelch Browser.cmd"; Flags: ignoreversion recursesubdirs createallsubdirs
+
+[InstallDelete]
+; The app's code is replaced as a whole, so a module an older version had can't linger (the ZIP
+; installer does the same with robocopy /MIR). People's data lives in %APPDATA%, never here.
+Type: filesandordirs; Name: "{app}\resources\app"
+Type: files; Name: "{app}\Install-Fox.ps1"
+Type: files; Name: "{app}\Uninstall-Fox.ps1"
+Type: files; Name: "{app}\Install Squelch Browser.cmd"
+
+[Icons]
+Name: "{autoprograms}\{#DisplayName}"; Filename: "{app}\{#ExeName}"; WorkingDir: "{app}"; Comment: "{#DisplayName}"
+Name: "{autodesktop}\{#DisplayName}"; Filename: "{app}\{#ExeName}"; WorkingDir: "{app}"; Comment: "{#DisplayName}"; Tasks: desktopicon
+
+[Registry]
+; Makes Squelch selectable under Settings > Apps > Default apps (choosing it stays the person's job).
+Root: HKCU; Subkey: "Software\Clients\StartMenuInternet\SquelchBrowser{#Suffix}"; ValueType: string; ValueName: ""; ValueData: "{#DisplayName}"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Clients\StartMenuInternet\SquelchBrowser{#Suffix}\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\{#ExeName},0"
+Root: HKCU; Subkey: "Software\Clients\StartMenuInternet\SquelchBrowser{#Suffix}\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#ExeName}"""
+Root: HKCU; Subkey: "Software\Clients\StartMenuInternet\SquelchBrowser{#Suffix}\Capabilities"; ValueType: string; ValueName: "ApplicationName"; ValueData: "{#DisplayName}"
+Root: HKCU; Subkey: "Software\Clients\StartMenuInternet\SquelchBrowser{#Suffix}\Capabilities"; ValueType: string; ValueName: "ApplicationDescription"; ValueData: "Squelch Browser is a private web browser with built-in tracker and ad blocking."
+Root: HKCU; Subkey: "Software\Clients\StartMenuInternet\SquelchBrowser{#Suffix}\Capabilities"; ValueType: string; ValueName: "ApplicationIcon"; ValueData: "{app}\{#ExeName},0"
+Root: HKCU; Subkey: "Software\Clients\StartMenuInternet\SquelchBrowser{#Suffix}\Capabilities\URLAssociations"; ValueType: string; ValueName: "http"; ValueData: "SquelchHTML{#Suffix}"
+Root: HKCU; Subkey: "Software\Clients\StartMenuInternet\SquelchBrowser{#Suffix}\Capabilities\URLAssociations"; ValueType: string; ValueName: "https"; ValueData: "SquelchHTML{#Suffix}"
+Root: HKCU; Subkey: "Software\Clients\StartMenuInternet\SquelchBrowser{#Suffix}\Capabilities\FileAssociations"; ValueType: string; ValueName: ".htm"; ValueData: "SquelchHTML{#Suffix}"
+Root: HKCU; Subkey: "Software\Clients\StartMenuInternet\SquelchBrowser{#Suffix}\Capabilities\FileAssociations"; ValueType: string; ValueName: ".html"; ValueData: "SquelchHTML{#Suffix}"
+Root: HKCU; Subkey: "Software\Clients\StartMenuInternet\SquelchBrowser{#Suffix}\Capabilities\FileAssociations"; ValueType: string; ValueName: ".shtml"; ValueData: "SquelchHTML{#Suffix}"
+Root: HKCU; Subkey: "Software\Clients\StartMenuInternet\SquelchBrowser{#Suffix}\Capabilities\FileAssociations"; ValueType: string; ValueName: ".xht"; ValueData: "SquelchHTML{#Suffix}"
+Root: HKCU; Subkey: "Software\Clients\StartMenuInternet\SquelchBrowser{#Suffix}\Capabilities\FileAssociations"; ValueType: string; ValueName: ".xhtml"; ValueData: "SquelchHTML{#Suffix}"
+Root: HKCU; Subkey: "Software\Clients\StartMenuInternet\SquelchBrowser{#Suffix}\Capabilities\FileAssociations"; ValueType: string; ValueName: ".svg"; ValueData: "SquelchHTML{#Suffix}"
+Root: HKCU; Subkey: "Software\Clients\StartMenuInternet\SquelchBrowser{#Suffix}\Capabilities\FileAssociations"; ValueType: string; ValueName: ".webp"; ValueData: "SquelchHTML{#Suffix}"
+Root: HKCU; Subkey: "Software\Clients\StartMenuInternet\SquelchBrowser{#Suffix}\Capabilities\FileAssociations"; ValueType: string; ValueName: ".pdf"; ValueData: "SquelchHTML{#Suffix}"
+Root: HKCU; Subkey: "Software\Clients\StartMenuInternet\SquelchBrowser{#Suffix}\Capabilities\StartMenu"; ValueType: string; ValueName: "StartMenuInternet"; ValueData: "SquelchBrowser{#Suffix}"
+Root: HKCU; Subkey: "Software\Classes\SquelchHTML{#Suffix}"; ValueType: string; ValueName: ""; ValueData: "Squelch HTML Document"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\SquelchHTML{#Suffix}\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\{#ExeName},0"
+Root: HKCU; Subkey: "Software\Classes\SquelchHTML{#Suffix}\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#ExeName}"" --single-argument %1"
+Root: HKCU; Subkey: "Software\RegisteredApplications"; ValueType: string; ValueName: "{#DisplayName}"; ValueData: "Software\Clients\StartMenuInternet\SquelchBrowser{#Suffix}\Capabilities"; Flags: uninsdeletevalue
+
+[Run]
+Filename: "{app}\{#ExeName}"; Description: "{cm:LaunchProgram,{#DisplayName}}"; Flags: nowait postinstall skipifsilent
+
+[Code]
+#ifndef Sandbox
+// An install made with the ZIP's Install-Fox.ps1 has its own entry under Settings > Apps. This
+// installer's entry replaces it, so the list doesn't show Squelch twice.
+procedure CurStepChanged(CurStep: TSetupStep);
+begin
+  if CurStep = ssPostInstall then
+  begin
+    RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Uninstall\SquelchBrowser');
+    RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Uninstall\FoxBrowser');
+  end;
+end;
+
+// Settings, bookmarks, history and logins stay unless the person says otherwise; a silent
+// uninstall (winget, scripts) never deletes them.
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+begin
+  if (CurUninstallStep = usPostUninstall) and not UninstallSilent then
+    if MsgBox('Also delete your Squelch data (settings, bookmarks, history and saved logins)?' + #13#10 +
+              'Choose No to keep it, for example to reinstall later.', mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then
+      DelTree(ExpandConstant('{userappdata}\Squelch Browser'), True, True, True);
+end;
+#endif

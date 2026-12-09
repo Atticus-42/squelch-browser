@@ -40,7 +40,7 @@ export function createBoostsUi({ fox, overlay, getState }) {
       const undo = document.createElement("button");
       undo.type = "button";
       undo.textContent = "Undo";
-      undo.setAttribute("aria-label", `Undo zap: ${selector}`);
+      undo.setAttribute("aria-label", `Undo squelch: ${selector}`);
       undo.addEventListener("click", () => { void edit({ action: "undo", selector }).then(() => $("#boosts-zap").focus()); });
       row.append(label, undo);
       return row;

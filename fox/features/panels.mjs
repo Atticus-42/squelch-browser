@@ -1,7 +1,7 @@
 // Web panels: sites pinned to a side panel beside the page, like Vivaldi and Opera.
 import { buildContextMenuTemplate } from "../context-menu.mjs";
 import { fillTemplate } from "../search-engines.mjs";
-import { normalizeNavigationUrl } from "../url-policy.mjs";
+import { normalizeNavigationUrl, pageNavigationAllowed } from "../url-policy.mjs";
 import { Menu, WebContentsView, clipboard, ipcMain } from "electron";
 import { randomUUID } from "node:crypto";
 
@@ -12,7 +12,12 @@ const PANEL_WIDTHS = Object.freeze([360, 420, 520, 680]);
 
 const MAX_PANELS = 12;
 
+// Views by "<partition>|<panel id>": a panel opened in a workspace or a private window uses that
+// window's browsing session (its sign-ins, or none), never the default one.
 const panelViews = new Map();
+const keyOf = (id, partition) => `${partition ?? ""}|${id}`;
+const currentPartition = () => ctx.partitionFor?.(ctx.tabManager?.getActiveWorkspace?.()) ?? undefined;
+const viewOf = id => panelViews.get(keyOf(id, currentPartition()));
 
 export const panelFavicons = new Map();
 
@@ -30,9 +35,26 @@ export function panelWidth(settings) {
 }
 
 function panelView(panel) {
-  if (panelViews.has(panel.id)) return panelViews.get(panel.id);
-  const view = new WebContentsView({ webPreferences: { nodeIntegration: false, contextIsolation: true, sandbox: true } });
+  const partition = currentPartition();
+  const key = keyOf(panel.id, partition);
+  if (panelViews.has(key)) return panelViews.get(key);
+  const view = new WebContentsView({ webPreferences: { nodeIntegration: false, contextIsolation: true, sandbox: true, ...(partition ? { partition } : {}) } });
   const contents = view.webContents;
+  // The same navigation rules as tabs: no data:, browser pages or files, and redirects stay on the web.
+  contents.on("will-navigate", event => {
+    if (event?.isMainFrame === false) return;
+    let initiatorOrigin = "";
+    try { initiatorOrigin = event?.initiator?.origin ?? ""; } catch { /* the frame is gone */ }
+    if (!pageNavigationAllowed({ from: contents.getURL(), to: event?.url, initiatorOrigin })) event.preventDefault();
+  });
+  contents.on("will-redirect", (event, url) => {
+    if ((event?.isMainFrame ?? true) && !normalizeNavigationUrl(event?.url ?? url)) event.preventDefault();
+  });
+  contents.on("render-process-gone", () => {
+    // A crashed panel is rebuilt the next time it is shown.
+    panelContentsIds.delete(contents.id);
+    if (panelViews.get(key) === view) panelViews.delete(key);
+  });
   // Links that open new windows go to normal Squelch tabs.
   contents.setWindowOpenHandler(details => {
     const target = normalizeNavigationUrl(details?.url);
@@ -66,8 +88,18 @@ function panelView(panel) {
   });
   panelContentsIds.add(contents.id);
   void contents.loadURL(normalizeNavigationUrl(panel.url).href).catch(() => {});
-  panelViews.set(panel.id, view);
+  panelViews.set(key, view);
   return view;
+}
+
+// Closes the panels of one browsing session (a private window's, when private browsing ends).
+export function closePanelsFor(partition) {
+  for (const [key, view] of [...panelViews]) {
+    if (!key.startsWith(`${partition ?? ""}|`)) continue;
+    panelContentsIds.delete(view.webContents.id);
+    view.webContents.close?.();
+    panelViews.delete(key);
+  }
 }
 
 export const panelContentsIds = new Set();
@@ -114,11 +146,11 @@ async function removePanel(id) {
     activePanel = null;
     ctx.fox.attachSideView(null);
   }
-  const view = panelViews.get(id);
-  if (view) {
+  for (const [key, view] of [...panelViews]) {
+    if (!key.endsWith(`|${id}`)) continue;
     panelContentsIds.delete(view.webContents.id);
     view.webContents.close?.();
-    panelViews.delete(id);
+    panelViews.delete(key);
   }
   panelFavicons.delete(id);
   if (lastPanel === id) lastPanel = null;
@@ -139,7 +171,7 @@ async function showPanelMenu(id) {
   const settings = await ctx.settingsStore.load();
   const panel = panelsOf(settings).find(item => item.id === id);
   if (!panel) return false;
-  const contents = panelViews.get(id)?.webContents;
+  const contents = viewOf(id)?.webContents;
   Menu.buildFromTemplate([
     { label: "Reload", enabled: Boolean(contents), click: () => contents?.reload() },
     { label: "Go to start page", enabled: Boolean(contents), click: () => { void contents?.loadURL(panel.url).catch(() => {}); } },
@@ -165,7 +197,7 @@ export function registerPanels() {
   });
   ipcMain.handle("fox:panels:nav", (event, { action } = {}) => {
     if (!ctx.fromUi(event) || !activePanel) return false;
-    const contents = panelViews.get(activePanel)?.webContents;
+    const contents = viewOf(activePanel)?.webContents;
     if (!contents) return false;
     if (action === "back" && contents.navigationHistory.canGoBack()) contents.navigationHistory.goBack();
     else if (action === "reload") contents.reload();

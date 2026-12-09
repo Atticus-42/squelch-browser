@@ -28,6 +28,15 @@ export function pickTabsToSleep({ tabs, activeTabId, split, now, minutes, neverS
   }).map(tab => tab.id);
 }
 
+// The same rules across every browser window. Each window keeps its own on-screen tab and split, so
+// a tab shown in one window never protects (or exposes) a tab in another.
+// windows: [{ id, tabs, activeTabId, split }] -> [{ windowId, tabId }]
+export function pickTabsToSleepInWindows({ windows, ...rules }) {
+  return (windows ?? []).flatMap(win =>
+    pickTabsToSleep({ ...rules, tabs: win.tabs ?? [], activeTabId: win.activeTabId, split: win.split ?? null })
+      .map(tabId => ({ windowId: win.id, tabId })));
+}
+
 export { siteFor };
 
 // Sleeping reloads the page, so a tab whose check (the tab-archive safety probe) found unfinished

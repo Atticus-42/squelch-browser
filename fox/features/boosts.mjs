@@ -1,7 +1,7 @@
 import { ipcMain } from "electron";
 import { ctx } from "../app-context.mjs";
 import { boostSite, buildBoostCss, buildZapCss, cleanBoost, cleanBoosts, MAX_ZAPS, validZap } from "../boosts.mjs";
-import { STOP_ZAP_SCRIPT, ZAP_SCRIPT } from "../boosts-picker.mjs";
+import { foldScript, SETTLE_FOLD_SCRIPT, STOP_ZAP_SCRIPT, ZAP_SCRIPT } from "../boosts-picker.mjs";
 
 let saved = {};
 let revision = "";
@@ -63,7 +63,7 @@ async function pick(target) {
   pickers.set(contents, token);
   try {
     while (pickers.get(contents) === token && matches(target, { site, tabId })) {
-      if (cleanBoost(saved[site]).zaps.length >= MAX_ZAPS) { ctx.toast("This site has 100 zaps. Undo one to add another."); break; }
+      if (cleanBoost(saved[site]).zaps.length >= MAX_ZAPS) { ctx.toast("This site has 100 squelched elements. Undo one to add another."); break; }
       const selector = await contents.executeJavaScriptInIsolatedWorld(WORLD, [{ code: ZAP_SCRIPT }], true);
       if (!selector || !matches(target, { site, tabId }) || pickers.get(contents) !== token) break;
       if (validZap(selector)) await change(site, value => ({ ...value, zaps: [...value.zaps, selector] }));
@@ -75,6 +75,29 @@ async function pick(target) {
       if (matches(target, { site, tabId }) && !win.fox.uiView.webContents.isDestroyed()) win.fox.uiView.webContents.send("fox:boosts:stopped", { site, tabId });
     }
   }
+}
+
+// Right-click "Squelch this": the same stored rule the picker makes (so it shows in, and is undone
+// from, Customize this site), for the element under the pointer instead of one chosen in a loop.
+export function canSquelch(contents) {
+  return Boolean(contents && !contents.isDestroyed() && boostSite(contents.getURL()) && !pickers.has(contents));
+}
+
+export async function squelchAt(contents, x, y) {
+  if (!canSquelch(contents)) return false;
+  const site = boostSite(contents.getURL());
+  const tabId = ctx.tabIdOfContents(contents);
+  if (cleanBoost(saved[site]).zaps.length >= MAX_ZAPS) { ctx.toast("This site has 100 squelched elements. Undo one to add another."); return false; }
+  // Menu coordinates are in view pixels; the page measures in CSS pixels, which a zoomed page scales.
+  const zoom = contents.getZoomFactor?.() || 1;
+  try {
+    const selector = await contents.executeJavaScriptInIsolatedWorld(WORLD, [{ code: foldScript(x / zoom, y / zoom) }], true);
+    if (!validZap(selector) || ctx.tabIdOfContents(contents) !== tabId || boostSite(contents.getURL()) !== site) return false;
+    await change(site, value => ({ ...value, enabled: true, zaps: value.zaps.includes(selector) ? value.zaps : [...value.zaps, selector].slice(-MAX_ZAPS) }));
+    ctx.toast(`Squelched on ${site}. Undo it in Customize this site.`);
+    return true;
+  } catch { return false; }
+  finally { if (!contents.isDestroyed()) void contents.executeJavaScriptInIsolatedWorld(WORLD, [{ code: SETTLE_FOLD_SCRIPT }]).catch(() => {}); }
 }
 
 export function registerBoosts() {

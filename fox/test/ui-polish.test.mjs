@@ -112,7 +112,9 @@ test("hovering command bar rows updates selection in place without rebuilding th
   assert.strictEqual(list.children[1], rows[1]);
   assert.equal(scrollCalls, 0);
 
-  // Pressing Enter runs the hovered item (rows[1] is tab t3).
+  // Pressing Enter runs the hovered item. The command bar opens on recent commands, so find tab t3 by name.
+  const third = rows.find(row => row.textContent.includes("Third"));
+  third.dispatchEvent(new MouseEvent("mousemove", { bubbles: true }));
   input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
   assert.deepEqual(ctx.activatedTabs, ["t3"]);
   assert.deepEqual(ctx.errors, []);

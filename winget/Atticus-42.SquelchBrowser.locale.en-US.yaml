@@ -1,0 +1,19 @@
+# Template for the winget "locale" manifest. Replace __VERSION__ (see RELEASING.md).
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.6.0.schema.json
+PackageIdentifier: Atticus-42.SquelchBrowser
+PackageVersion: __VERSION__
+PackageLocale: en-US
+Publisher: Squelch Browser
+PublisherUrl: https://github.com/Atticus-42
+PackageName: Squelch Browser
+PackageUrl: https://github.com/Atticus-42/squelch-browser
+License: GPL-3.0-only
+LicenseUrl: https://github.com/Atticus-42/squelch-browser/blob/main/LICENSE
+ShortDescription: A private web browser with built-in tracker and ad blocking.
+Tags:
+  - browser
+  - privacy
+  - ad-blocker
+ReleaseNotesUrl: https://github.com/Atticus-42/squelch-browser/releases/tag/v__VERSION__
+ManifestType: defaultLocale
+ManifestVersion: 1.6.0

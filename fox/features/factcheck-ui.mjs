@@ -11,6 +11,7 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
 import { ctx } from "../app-context.mjs";
+import { isFromPage } from "../ipc-guard.mjs";
 
 const FACTCHECK_PAGE = () => pathToFileURL(join(ctx.here, "ui", "factcheck.html")).href;
 const configFile = () => join(app.getPath("userData"), "factcheck.json");
@@ -273,7 +274,7 @@ function watchNavigation(contents) {
 }
 
 export function registerFactCheck() {
-  const fromPage = event => Boolean(event.senderFrame?.url?.startsWith(FACTCHECK_PAGE()));
+  const fromPage = event => isFromPage(event, FACTCHECK_PAGE());
   ipcMain.handle("fox:factcheck:get", (event, token) => {
     if (!fromPage(event)) return null;
     const entry = checks.get(token);

@@ -44,6 +44,9 @@ contextBridge.exposeInMainWorld("foxBrowser", Object.freeze({
   setChrome: chrome => ipcRenderer.invoke("fox:set-chrome", chrome),
   setOverlay: (open, { refocusPage = true, keepFocus = false } = {}) => ipcRenderer.invoke("fox:set-overlay", { open: open === true, refocusPage: refocusPage !== false, keepFocus: keepFocus === true }),
   onCommand: listener => subscribe("fox:command", listener),
+  silenceTabs: () => ipcRenderer.invoke("fox:silence:run"),
+  undoSilence: token => ipcRenderer.invoke("fox:silence:undo", token),
+  onSilenceRequest: listener => subscribe("fox:silence-request", listener),
   onVideoOpen: listener => subscribe("fox:video-open", listener),
   onVideoFind: listener => subscribe("fox:video-find", listener),
   onToast: listener => subscribe("fox:toast", listener),
@@ -124,6 +127,9 @@ contextBridge.exposeInMainWorld("foxBrowser", Object.freeze({
   downloadMedia: (tabId, url) => ipcRenderer.invoke("fox:media:download", { tabId, url }),
   collectLinks: tabId => ipcRenderer.invoke("fox:links:collect", tabId),
   onClipboardOffer: listener => subscribe("fox:clipboard-offer", listener),
+  // Public edition: a newer release exists (see features/release-updates-ui.mjs).
+  onUpdateOffer: listener => subscribe("fox:update-offer", listener),
+  openUpdateRelease: () => ipcRenderer.invoke("fox:update:open"),
   onState: listener => subscribe("fox:state", listener),
   onFocusAddress: listener => subscribe("fox:focus-address", listener)
 }));
@@ -248,6 +254,7 @@ contextBridge.exposeInMainWorld("foxSettings", Object.freeze({
   setUpdateMode: mode => ipcRenderer.invoke("fox:settings:updates:mode", { mode }),
   checkForUpdates: () => ipcRenderer.invoke("fox:settings:updates:check"),
   restartToUpdate: () => ipcRenderer.invoke("fox:settings:updates:restart"),
+  downloadUpdate: () => ipcRenderer.invoke("fox:settings:updates:download"),
   onUpdates: listener => subscribe("fox:settings:updates", listener),
   restoreOpen: () => ipcRenderer.invoke("fox:settings:restore-open"),
   restoreUnlock: (token, password) => ipcRenderer.invoke("fox:settings:restore-unlock", { token, password }),

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -92,4 +92,35 @@ test("a two-factor secret is encrypted like the password, survives password upda
   assert.equal("totp" in (await store.getById(saved.id)), false);
   assert.equal(await store.totpFor(saved.id), null);
   assert.deepEqual(await store.list(), [{ id: saved.id, origin: "https://account.example", username: "alex" }]);
+});
+
+test("a damaged credentials file is set aside and the store starts empty, then works normally", async t => {
+  const directory = await mkdtemp(join(tmpdir(), "fox-credentials-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const filePath = join(directory, "credentials.json");
+  const safeStorage = { isEncryptionAvailable: () => true, encryptString: value => Buffer.from(`protected:${value}`), decryptString: value => value.toString().replace(/^protected:/u, "") };
+  for (const content of ["not json", '{"credentials": [{"id": "a", "orig', "", '{"credentials": [{"id": "a", "origin": "https://*.example", "username": "x", "encryptedPassword": "y"}]}']) {
+    await writeFile(filePath, content);
+    const store = createCredentialStore({ filePath, safeStorage, now: () => Date.UTC(2026, 11, 9, 10, 15, 30) });
+    assert.deepEqual(await store.list(), []);
+    const notice = store.takeRecovery();
+    assert.equal(notice.restoredFromBackup, false);
+    assert.equal(notice.message, "Squelch reset damaged passwords; your old file was kept as credentials.json.corrupt-20261209T101530");
+    assert.equal(await readFile(join(directory, "credentials.json.corrupt-20261209T101530"), "utf8"), content, "the old file is kept");
+    assert.equal(store.takeRecovery(), null);
+    const saved = await store.save({ origin: "https://account.example", username: "alex", password: "secret" });
+    assert.equal((await store.list())[0].id, saved.id);
+    await rm(filePath);
+  }
+});
+
+test("a credentials load that failed is retried, not cached", async t => {
+  const directory = await mkdtemp(join(tmpdir(), "fox-credentials-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const filePath = join(directory, "credentials.json");
+  await mkdir(filePath);
+  const store = createCredentialStore({ filePath, safeStorage: {} });
+  await assert.rejects(store.list(), { code: "EISDIR" });
+  await rm(filePath, { recursive: true });
+  assert.deepEqual(await store.list(), []);
 });

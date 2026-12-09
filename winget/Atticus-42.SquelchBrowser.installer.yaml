@@ -1,0 +1,19 @@
+# Template for the winget "installer" manifest. Replace __VERSION__, __RELEASE_DATE__ (yyyy-mm-dd),
+# __INSTALLER_URL__ (the release's Squelch-Browser-Setup-<version>.exe) and __SHA256__ (its line in SHA256SUMS.txt).
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.6.0.schema.json
+PackageIdentifier: Atticus-42.SquelchBrowser
+PackageVersion: __VERSION__
+InstallerType: inno
+Scope: user
+InstallerLocale: en-US
+MinimumOSVersion: 10.0.17763.0
+UpgradeBehavior: install
+ReleaseDate: __RELEASE_DATE__
+Installers:
+  - Architecture: x64
+    InstallerUrl: __INSTALLER_URL__
+    InstallerSha256: __SHA256__
+    # The installer's fixed AppId (scripts/installer/squelch.iss) plus Inno Setup's "_is1".
+    ProductCode: '{50B08E36-7B7A-41F9-AC3D-CFE3E3F89D7E}_is1'
+ManifestType: installer
+ManifestVersion: 1.6.0

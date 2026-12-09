@@ -12,7 +12,7 @@ function pickElement(selectorFor) {
     const label = document.createElement("div");
     label.setAttribute("role", "status");
     label.style.cssText = "position:fixed;left:12px;top:12px;background:#161616;color:#fff;padding:10px;border:2px solid #80caff;border-radius:8px;font:14px/1.4 system-ui;max-width:calc(100vw - 48px)";
-    const hint = "Zap: click to hide · Tab to select · Enter to hide · Esc to stop";
+    const hint = "Squelch: click to hide · Tab to select · Enter to hide · Esc to stop";
     label.textContent = hint;
     shadow.append(box, label);
     document.documentElement.append(host);
@@ -61,3 +61,42 @@ function pickElement(selectorFor) {
 
 export const ZAP_SCRIPT = `(${pickElement})(${selectorFor})`;
 export const STOP_ZAP_SCRIPT = "window.__foxStopZap?.()";
+
+// "Squelch this" from the right-click menu: finds the element under the pointer, folds it away to a
+// hairline in 120 ms (an instant hide when the person prefers reduced motion), and returns its
+// selector for the owner to save. Self-contained like pickElement, so it runs in the page's isolated world.
+async function foldElementAt(selectorFor, x, y) {
+  const eligible = node => node?.nodeType === 1 && !["HTML", "BODY", "SCRIPT", "STYLE", "LINK"].includes(node.tagName) && !node.closest("fox-zap-picker, fox-page-tools");
+  const target = document.elementFromPoint(x, y);
+  if (!eligible(target)) return "";
+  const selector = selectorFor(target);
+  if (!selector) return "";
+  window.__foxFold?.cancel();
+  window.__foxFold = null;
+  const still = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+  if (!still && typeof target.animate === "function") {
+    // Plain inline text ignores transforms, so it just fades.
+    const inline = getComputedStyle(target).display === "inline";
+    const frames = inline ? [{ opacity: 1 }, { opacity: 0 }] : [{ transform: "scaleY(1)", opacity: 1 }, { transform: "scaleY(0.02)", opacity: 0.35 }];
+    const animation = target.animate(frames, { duration: 120, easing: "ease-in", fill: "forwards" });
+    window.__foxFold = animation;
+    await animation.finished.catch(() => {});
+  }
+  return selector;
+}
+
+// Keeps the folded element folded until the saved rule has hidden it, then drops the animation so
+// that Undo brings the element back at full size.
+async function settleFold() {
+  const animation = window.__foxFold;
+  window.__foxFold = null;
+  if (!animation) return;
+  const element = animation.effect?.target;
+  const started = Date.now();
+  while (element?.isConnected && getComputedStyle(element).display !== "none" && Date.now() - started < 1500) await new Promise(resolve => setTimeout(resolve, 30));
+  animation.cancel();
+}
+
+export const foldScript = (x, y) => `(${foldElementAt})(${selectorFor}, ${Number(x) || 0}, ${Number(y) || 0})`;
+export const SETTLE_FOLD_SCRIPT = `(${settleFold})()`;
+export { foldElementAt };

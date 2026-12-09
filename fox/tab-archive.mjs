@@ -44,9 +44,8 @@ export function createArchiveStore({ filePath, now = Date.now }) {
     renameSync(temporary, filePath);
     items = next;
   }
-  try { items = clean(JSON.parse(readFileSync(filePath, "utf8"))); save(items); } catch (error) {
-    if (error.code !== "ENOENT" && !(error instanceof SyntaxError)) throw error;
-  }
+  // A missing, damaged or unwritable archive starts empty: this runs during startup and must not throw.
+  try { items = clean(JSON.parse(readFileSync(filePath, "utf8"))); save(items); } catch { /* start empty */ }
   return {
     list() {
       const next = clean(items);

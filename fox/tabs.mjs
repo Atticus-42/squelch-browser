@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { normalizeNavigationUrl } from "./url-policy.mjs";
+import { normalizeNavigationUrl, pageAddress, pageNavigationAllowed } from "./url-policy.mjs";
 
 const MAX_CLOSED = 25;
 // Chrome's zoom steps.
@@ -39,7 +39,7 @@ export const PRIVATE_WORKSPACE = "private";
 // Chrome's tab group colors, so groups look familiar.
 export const GROUP_COLORS = Object.freeze(["grey", "blue", "red", "yellow", "green", "pink", "purple", "cyan", "orange"]);
 
-export function createTabManager({ createWebContentsView, attachPageView, onState = () => {}, onNavigating = () => {}, onViewCreated = () => {}, preloadPath, newTabPage = () => null, partitionFor = () => undefined, now = Date.now, restoreSnapshot = () => {}, defaultZoom = () => 1, workspace: startWorkspace = DEFAULT_WORKSPACE, onWindowOpen = null, localAddress = () => null }) {
+export function createTabManager({ createWebContentsView, attachPageView, onState = () => {}, onNavigating = () => {}, onViewCreated = () => {}, preloadPath, newTabPage = () => null, ownPage = () => false, partitionFor = () => undefined, now = Date.now, restoreSnapshot = () => {}, defaultZoom = () => 1, workspace: startWorkspace = DEFAULT_WORKSPACE, onWindowOpen = null, localAddress = () => null }) {
   const tabs = new Map();
   const groups = new Map();
   const order = [];
@@ -171,6 +171,28 @@ export function createTabManager({ createWebContentsView, attachPageView, onStat
     return tab.zoom;
   }
 
+  // What the address bar shows once the tab's page has moved to `destination`. The old address never
+  // stays behind: a page that leaves the web (about:blank, data:, blob:) shows no address, so a page
+  // that opened this window can't fill it while another site's address and padlock stay up.
+  function settleAddress(tab, destination) {
+    const safe = normalizeNavigationUrl(destination);
+    if (safe) {
+      tab.url = safe.href;
+      tab.localUrl = "";
+      return;
+    }
+    // A file on this computer (not one of Squelch's own pages) has no web address to show, so the
+    // address bar shows the file instead; it is never saved as the tab's address or in history.
+    const local = localAddress(destination);
+    tab.localUrl = local ?? "";
+    if (local) tab.url = "";
+    else if (tab.viewSourceOf && destination === `view-source:${tab.viewSourceOf}`) tab.url = tab.viewSourceOf;
+    else if (pageAddress(destination) === pageAddress(newTabPage(tab.workspaceId) ?? "") && newTabPage(tab.workspaceId)) tab.url = "";
+    // Squelch's own pages that stand for the tab's address (the error page, reader view, the PDF
+    // editor on a web PDF) keep it; only Squelch loads those (pages can't navigate to files).
+    else if (!ownPage(destination)) tab.url = "";
+  }
+
   function viewOptions(tab, { quietAutoplay = false } = {}) {
     const partition = partitionFor(tab.workspaceId);
     return {
@@ -223,25 +245,27 @@ export function createTabManager({ createWebContentsView, attachPageView, onStat
     contents.on?.("did-start-navigation", (event, _destination, isInPlace, isMainFrame) => {
       if (isMainFrame !== false) onNavigating(id);
     });
+    // A page (or the page that opened this window) may not send the tab to data:, another site's blob:,
+    // browser pages or files. Squelch's own loads don't pass through here.
+    contents.on?.("will-navigate", (event, legacyUrl, _inPlace, legacyMainFrame) => {
+      if ((event?.isMainFrame ?? legacyMainFrame) === false) return;
+      const to = event?.url ?? legacyUrl;
+      let initiatorOrigin = "";
+      try { initiatorOrigin = event?.initiator?.origin ?? ""; } catch { /* the frame is gone */ }
+      if (!pageNavigationAllowed({ from: contents.getURL?.() ?? "", to, initiatorOrigin })) event.preventDefault?.();
+    });
     contents.on?.("will-redirect", (event, destination) => {
       if (!normalizeNavigationUrl(destination)) event.preventDefault();
       else tab.url = destination;
     });
     contents.on?.("did-navigate", (_event, destination) => {
-      const safe = normalizeNavigationUrl(destination);
-      // A file on this computer (not one of Squelch's own pages) has no web address to show, so the
-      // address bar shows the file instead; it is never saved as the tab's address or in history.
-      const local = safe ? null : localAddress(destination);
-      if (safe) tab.url = safe.href;
-      if (local) tab.url = "";
-      tab.localUrl = local ?? "";
+      settleAddress(tab, destination);
       contents.setZoomFactor?.(tab.zoom);
       publish();
     });
     contents.on?.("did-navigate-in-page", (_event, destination, isMainFrame) => {
       if (isMainFrame === false) return;
-      const safe = normalizeNavigationUrl(destination);
-      if (safe) tab.url = safe.href;
+      settleAddress(tab, destination);
       publish();
     });
     contents.on?.("zoom-changed", (_event, direction) => zoomTab(id, direction === "in" ? 1 : -1));
@@ -338,10 +362,11 @@ export function createTabManager({ createWebContentsView, attachPageView, onStat
     else publish();
     if (viewSourceOf) {
       tab.url = viewSourceOf;
+      tab.viewSourceOf = viewSourceOf;
       void Promise.resolve(contents.loadURL?.(`view-source:${viewSourceOf}`)).catch(() => {});
     } else if (url) navigate(id, url);
     else {
-      const page = newTabPage();
+      const page = newTabPage(tab.workspaceId);
       if (page) void Promise.resolve(contents.loadURL?.(page)).catch(() => {});
     }
     return id;
@@ -605,8 +630,8 @@ export function createTabManager({ createWebContentsView, attachPageView, onStat
     },
     // Loads the new-tab page (Squelch's home) into the tab.
     goHome(id) {
-      const page = newTabPage();
       const tab = tabs.get(id);
+      const page = tab ? newTabPage(tab.workspaceId) : null;
       if (!tab || !page) return false;
       void Promise.resolve(tab.view.webContents.loadURL?.(page)).catch(() => {});
       return true;

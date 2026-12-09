@@ -5,7 +5,7 @@ const SHORTCUT_LABELS = [
   ["Command bar", "Ctrl+K / Ctrl+Shift+A"], ["New tab", "Ctrl+T"], ["Close tab", "Ctrl+W / Ctrl+F4"],
   ["Reopen closed tab", "Ctrl+Shift+T"], ["Next / previous tab", "Ctrl+Tab / Ctrl+Shift+Tab, Ctrl+PgDn / Ctrl+PgUp"], ["Move tab right / left", "Ctrl+Shift+PgDn / Ctrl+Shift+PgUp"],
   ["Go to tab 1–8 / last tab", "Ctrl+1…8 / Ctrl+9"], ["Focus address bar", "Ctrl+L / Alt+D / F6"],
-  ["Back / forward", "Alt+← / Alt+→"], ["Reload", "Ctrl+R / F5"], ["Hard reload", "Ctrl+Shift+R / Ctrl+F5 / Shift+F5"], ["Stop loading", "Esc"], ["Home page", "Alt+Home"], ["Bookmark page", "Ctrl+D"],
+  ["Back / forward", "Alt+← / Alt+→"], ["Reload", "Ctrl+R / F5"], ["Hard reload", "Ctrl+Shift+R / Ctrl+F5 / Shift+F5"], ["Stop loading", "Esc"], ["Silence all tabs (pause and mute what is playing)", "Esc Esc"], ["Home page", "Alt+Home"], ["Bookmark page", "Ctrl+D"],
   ["Copy page link", "Ctrl+Shift+C"], ["Toggle bookmarks bar", "Ctrl+Shift+B"], ["Bookmarks manager", "Ctrl+Shift+O"], ["History", "Ctrl+H"], ["Clear browsing data", "Ctrl+Shift+Del"], ["Translate page", "Ctrl+Shift+Y"],
   ["Toggle vertical tabs", "Ctrl+Shift+,"], ["Settings", "Ctrl+,"],
   ["Find in page", "Ctrl+F"], ["Next / previous match", "Ctrl+G, F3 / Ctrl+Shift+G, Shift+F3"], ["Developer tools", "F12 / Ctrl+Shift+I / Ctrl+Shift+J"], ["View page source", "Ctrl+U"], ["Print", "Ctrl+P"], ["Save page", "Ctrl+S"], ["Full screen", "F11"], ["Open as site address", "Ctrl+Enter"], ["Zoom in / out / reset", "Ctrl+= / Ctrl+- / Ctrl+0"], ["Downloads", "Ctrl+J"],
@@ -736,7 +736,9 @@ await render();
 
 /* Updates */
 const UPDATE_STATUS = {
-unavailable: () => "Automatic updates are unavailable in this edition. Install a newer download to update.",
+unavailable: () => "Update notices are unavailable right now.",
+off: () => "Update notices are off. Choose Check for updates to look once.",
+available: info => `Squelch ${info.latest.version} is available (this is ${info.currentVersion}). Download it and run the installer; your tabs and settings stay.`,
   idle: () => "Squelch hasn't checked for updates yet.",
   checking: () => "Checking for updates…",
   current: info => `Squelch is up to date.${info.reason ? ` ${info.reason}` : ""}`,
@@ -745,7 +747,7 @@ unavailable: () => "Automatic updates are unavailable in this edition. Install a
   ready: info => info.mode === "auto"
     ? "The update is ready. It installs when you close Squelch, or restart now."
     : "The update is ready. Restart Squelch to install it.",
-  error: info => `Couldn't update: ${info.error}`
+error: info => `Couldn't check for updates: ${info.error}`
 };
 
 function renderEngine(engine) {
@@ -762,12 +764,14 @@ function renderUpdates(info) {
   if (!info) return;
   renderEngine(info.engine);
   const when = info.checkedAt ? ` Last checked ${new Date(info.checkedAt).toLocaleString()}.` : "";
-  const build = info.current ? ` This Squelch: ${info.current.commit}${info.current.builtAt ? `, built ${new Date(info.current.builtAt).toLocaleDateString()}` : ""}.` : "";
+  const build = info.current ? ` This Squelch: ${info.current.commit}${info.current.builtAt ? `, built ${new Date(info.current.builtAt).toLocaleDateString()}` : ""}.` : info.currentVersion ? ` This Squelch: ${info.currentVersion}.` : "";
   document.querySelector("#update-status").textContent = `${(UPDATE_STATUS[info.status] ?? UPDATE_STATUS.idle)(info)}${info.status === "current" ? when : ""}${build}`;
   document.querySelector("#update-mode").value = info.mode;
   document.querySelector("#update-mode").disabled = !info.available;
   document.querySelector("#update-check").disabled = !info.available || info.status === "checking" || info.status === "building";
   document.querySelector("#update-restart").hidden = !info.ready;
+  const download = document.querySelector("#update-download");
+  if (download) download.hidden = info.status !== "available";
   const notes = document.querySelector("#update-notes");
   notes.replaceChildren(...(info.notes ?? []).map(note => {
     const item = document.createElement("li");
@@ -789,6 +793,7 @@ document.querySelector("#update-check").addEventListener("click", async () => {
   if (result?.ok) renderUpdates(result.updates);
 });
 document.querySelector("#update-restart").addEventListener("click", () => { void window.foxSettings.restartToUpdate?.(); });
+document.querySelector("#update-download")?.addEventListener("click", () => { void window.foxSettings.downloadUpdate?.(); });
 
 /* Extensions */
 function renderExtensionList(list) {
