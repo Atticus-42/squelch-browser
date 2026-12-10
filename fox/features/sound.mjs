@@ -30,10 +30,12 @@ export async function toggleSiteMute(tabId) {
   const tab = ctx.tabManager.getState().tabs.find(item => item.id === tabId);
   const site = siteFor(tab?.url);
   if (!site) return false;
-  const settings = await ctx.settingsStore.load();
-  const list = settings.mutedSites ?? [];
-  const muting = !list.includes(site);
-  await ctx.settingsStore.save({ ...settings, mutedSites: muting ? [...list, site].slice(-500) : list.filter(item => item !== site) });
+  let muting = false;
+  await ctx.settingsStore.update("mutedSites", saved => {
+    const list = saved ?? [];
+    muting = !list.includes(site);
+    return muting ? [...list, site].slice(-500) : list.filter(item => item !== site);
+  });
   for (const other of ctx.tabManager.getState().tabs) {
     if (siteFor(other.url) !== site) continue;
     ctx.tabManager.muteTab(other.id, muting);

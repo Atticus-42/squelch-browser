@@ -261,8 +261,7 @@ export function registerTabArchive() {
   });
   action("fox:settings:set-archive-hours", event => event.sender === ctx.settingsWindow?.webContents, async hours => {
     if (!ARCHIVE_HOURS.includes(hours)) throw new Error("Choose an archive interval.");
-    const settings = await ctx.settingsStore.load();
-    await ctx.settingsStore.save({ ...settings, tabArchiveHours: hours });
+    await ctx.settingsStore.patch({ tabArchiveHours: hours });
     await ctx.publishBrowserState();
     return {};
   });

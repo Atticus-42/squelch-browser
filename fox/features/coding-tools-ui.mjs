@@ -39,16 +39,14 @@ async function developerState() {
 }
 
 async function setDeveloper(input) {
-  const settings = await ctx.settingsStore.load();
-  const current = developerSettings(settings);
-  const next = { ...current };
-  if (typeof input.codingTools === "boolean") next.codingTools = input.codingTools;
-  if (typeof input.extensionBridges === "boolean") next.extensionBridges = input.extensionBridges;
-  if (input.port !== undefined) {
-    if (!validPort(input.port)) throw new Error("Pick a port from 1024 to 65535.");
-    next.port = Number(input.port);
-  }
-  await ctx.settingsStore.save({ ...settings, developer: next });
+  if (input.port !== undefined && !validPort(input.port)) throw new Error("Pick a port from 1024 to 65535.");
+  await ctx.settingsStore.update("developer", developer => {
+    const next = { ...developerSettings({ developer }) };
+    if (typeof input.codingTools === "boolean") next.codingTools = input.codingTools;
+    if (typeof input.extensionBridges === "boolean") next.extensionBridges = input.extensionBridges;
+    if (input.port !== undefined) next.port = Number(input.port);
+    return next;
+  });
   return developerState();
 }
 

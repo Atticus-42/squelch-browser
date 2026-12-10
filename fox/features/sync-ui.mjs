@@ -103,17 +103,18 @@ async function gather() {
 async function apply(type, set, remove) {
   if (!set.size && !remove.size) return false;
   if (type === "bookmarks") {
-    const settings = await ctx.settingsStore.load();
-    let bookmarks = (settings.bookmarks ?? []).filter(bookmark => !remove.has(bookmarkKey(bookmark)));
-    for (const [itemKey, value] of set) {
-      const index = bookmarks.findIndex(bookmark => bookmarkKey(bookmark) === itemKey);
-      if (index >= 0) bookmarks[index] = { ...bookmarks[index], title: String(value.title ?? bookmarks[index].title) };
-      else {
-        const clean = cleanBookmark({ url: value.url, title: value.title, folder: value.folder });
-        if (clean) bookmarks.push(clean);
+    await ctx.settingsStore.update("bookmarks", saved => {
+      const bookmarks = (saved ?? []).filter(bookmark => !remove.has(bookmarkKey(bookmark)));
+      for (const [itemKey, value] of set) {
+        const index = bookmarks.findIndex(bookmark => bookmarkKey(bookmark) === itemKey);
+        if (index >= 0) bookmarks[index] = { ...bookmarks[index], title: String(value.title ?? bookmarks[index].title) };
+        else {
+          const clean = cleanBookmark({ url: value.url, title: value.title, folder: value.folder });
+          if (clean) bookmarks.push(clean);
+        }
       }
-    }
-    await ctx.settingsStore.save({ ...settings, bookmarks });
+      return bookmarks;
+    });
   } else if (type === "passwords") {
     for (const value of set.values()) {
       if (typeof value?.origin !== "string" || typeof value.password !== "string") continue;
@@ -129,11 +130,14 @@ async function apply(type, set, remove) {
     if (set.size) ctx.historyStore.mergeEntries([...set.values()]);
     if (remove.size) ctx.historyStore.removeUrls([...remove]);
   } else if (type === "settings") {
-    const settings = await ctx.settingsStore.load();
-    const next = { ...settings };
-    for (const [name, value] of set) if (acceptSetting(name, value)) next[name] = name === "boosts" ? cleanBoosts(value) : value;
-    for (const name of remove) if (acceptSetting(name, next[name] ?? {})) delete next[name];
-    await ctx.settingsStore.save(next);
+    const changes = {};
+    for (const [name, value] of set) if (acceptSetting(name, value)) changes[name] = name === "boosts" ? cleanBoosts(value) : value;
+    if (Object.keys(changes).length) await ctx.settingsStore.patch(changes);
+    // A setting another PC removed is removed here too (save() merged, so it could never delete one).
+    for (const name of remove) {
+      if (!acceptSetting(name, ctx.settingsStore.get()[name] ?? {})) continue;
+      await ctx.settingsStore.update(name, saved => (acceptSetting(name, saved ?? {}) ? undefined : saved));
+    }
     await ctx.applySyncedSettings?.();
   }
   return true;

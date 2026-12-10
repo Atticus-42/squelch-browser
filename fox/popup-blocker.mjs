@@ -10,6 +10,8 @@ export const WATCH_NAVIGATIONS = 3;
 export const WATCH_MS = 5000;
 // A page that opens a window and then sends its own tab to another site within this long (from the same click) is a tab-under ad.
 export const TAB_UNDER_MS = 1500;
+// ...or later, with no click on the page since that window opened (a tab-under that waits).
+export const TAB_UNDER_IDLE_MS = 10_000;
 // A page that sends its own tab to another site this soon after a click on something that isn't a
 // link there is hijacking the click (film sites send the tab to an ad this way).
 export const HIJACK_MS = 1500;
@@ -154,7 +156,8 @@ export function decideWindowOpen({ openerUrl, targetUrl, click = null, now = Dat
 // content in a new window and sends the original tab to an ad).
 //   opened: the last window the page was allowed to open, { at, clickAt } (clickAt: the click behind it).
 //   click: the page's last click now. Only a redirect from the same click as a recent window.open is refused.
-export function decideRedirect({ openerUrl, destinationUrl, opened = null, click = null, now = Date.now(), prefs = {}, allowlist = [], blockerAllowlist = [] }) {
+//   adDestination: the destination is on a listed ad host (the caller asks the filter lists).
+export function decideRedirect({ openerUrl, destinationUrl, opened = null, click = null, now = Date.now(), prefs = {}, allowlist = [], blockerAllowlist = [], adDestination = false }) {
   const opener = httpUrl(openerUrl);
   const destination = httpUrl(destinationUrl);
   if (!opener || !destination) return { allow: true, reason: "not-a-web-page" };
@@ -164,12 +167,19 @@ export function decideRedirect({ openerUrl, destinationUrl, opened = null, click
   const site = siteOf(destination.hostname);
   if (site === openerSite) return { allow: true, reason: "same-site" };
   if (isTrustedHost(destination.href)) return { allow: true, reason: "trusted-host" };
-  const fromClick = Boolean(click) && now - click.at <= Math.max(TAB_UNDER_MS, HIJACK_MS) && now - click.at >= -250;
-  if (!fromClick) return { allow: true, reason: "no-recent-click" };
-  // Tab-under: the same click opened a window and now sends this tab elsewhere.
-  if (opened && Number.isFinite(opened.clickAt) && click.at === opened.clickAt && now - opened.at <= TAB_UNDER_MS && now - opened.at >= -250) {
-    return opened.targetSite && opened.targetSite === site ? { allow: true, reason: "same-as-opened" } : { allow: false, reason: "tab-under" };
+  // Tab-under: the same click opened a window and now sends this tab elsewhere. Film sites often wait a few
+  // seconds (the user is looking at the new tab by then), so it counts until the user clicks this page again;
+  // after the first moment a sign-in or payment flow finishing and sending the page on is let through.
+  const openedAge = opened && Number.isFinite(opened.clickAt) && click?.at === opened.clickAt ? now - opened.at : NaN;
+  if (openedAge >= -250 && openedAge <= TAB_UNDER_IDLE_MS) {
+    const signInOrPay = (click.label && LABEL.test(click.label)) || AUTH_PATH.test(destination.pathname);
+    if (openedAge <= TAB_UNDER_MS || !signInOrPay) {
+      return opened.targetSite && opened.targetSite === site ? { allow: true, reason: "same-as-opened" } : { allow: false, reason: "tab-under" };
+    }
   }
+  const fromClick = Boolean(click) && now - click.at <= Math.max(TAB_UNDER_MS, HIJACK_MS) && now - click.at >= -250;
+  // With no click at all, only a listed ad host is refused (a forced redirect to an ad network).
+  if (!fromClick) return adDestination ? { allow: false, reason: "forced-ad-redirect" } : { allow: true, reason: "no-recent-click" };
   // Click hijack: what was clicked wasn't a way to that site. Real links there, sent forms, and
   // sign-in or payment buttons are what the user asked for.
   if (click.type === "submit") return { allow: true, reason: "form-submit" };

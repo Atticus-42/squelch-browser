@@ -4,8 +4,16 @@ import { IMAGE_FORMATS, MAX_IMAGE_BYTES, dataUrlBytes, imageFileName, sniffImage
 import { BrowserWindow } from "electron";
 
 import { ctx } from "../app-context.mjs";
+import { createIdleCloser } from "../idle-timer.mjs";
 
 let converter = null;
+let converting = 0;
+// The hidden window is only needed in bursts, so it goes away after 15 s without a conversion.
+const idle = createIdleCloser({ ms: 15_000, close: () => {
+  if (converting > 0) { idle.touch(); return; }
+  if (converter && !converter.isDestroyed()) converter.destroy();
+  converter = null;
+} });
 
 // A hidden page that decodes any image Chromium can show and re-encodes it through a canvas.
 async function converterPage() {
@@ -16,7 +24,11 @@ async function converterPage() {
 }
 
 export async function convertImage(bytes, sourceFormat, target) {
-  const page = await converterPage();
+  converting++;
+  try { return await convertWith(await converterPage(), bytes, sourceFormat, target); } finally { converting--; idle.touch(); }
+}
+
+async function convertWith(page, bytes, sourceFormat, target) {
   const sourceType = IMAGE_FORMATS[sourceFormat]?.type ?? "image/png";
   const targetType = IMAGE_FORMATS[target].type;
   const script = `(async () => {

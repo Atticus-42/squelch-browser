@@ -373,7 +373,8 @@ test("a tab sent to another site right after the same click opened a window is a
 });
 
 test("a tab that navigates for other reasons is left alone", () => {
-  assert.equal(redirect("https://ads.example/x", { now: 12_000 }).reason, "no-recent-click", "well after the click");
+  assert.equal(redirect("https://ads.example/x", { now: 25_000 }).reason, "no-recent-click", "well after the click");
+  assert.equal(redirect("https://ads.example/x", { now: 14_000, click: { at: 11_000 } }).reason, "no-recent-click", "the user clicked again since");
   assert.equal(redirect("https://ads.example/x", { click: null }).reason, "no-recent-click", "no click at all");
   assert.equal(redirect("https://stream.example/next").reason, "same-site");
   assert.equal(redirect("https://accounts.google.com/o/oauth2/auth").reason, "trusted-host");
@@ -382,6 +383,24 @@ test("a tab that navigates for other reasons is left alone", () => {
   assert.equal(redirect("https://ads.example/x", { allowlist: ["stream.example"] }).reason, "allowlisted");
   assert.equal(redirect("https://ads.example/x", { prefs: { popupBlocker: false } }).reason, "disabled");
   assert.equal(decideRedirect({ openerUrl: "fox://newtab", destinationUrl: "https://ads.example/" }).allow, true);
+});
+
+test("a tab-under that waits a few seconds, with no click since the window opened, is still cancelled", () => {
+  assert.deepEqual(redirect("https://ads.example/landing", { now: 13_000 }), { allow: false, reason: "tab-under" });
+  assert.deepEqual(redirect("https://ads.example/landing", { now: 19_500 }), { allow: false, reason: "tab-under" });
+  assert.equal(redirect("https://ads.example/landing", { now: 13_000, opened: { at: 10_000, clickAt: 9_990, targetSite: "ads.example" } }).reason, "same-as-opened");
+  // A sign-in or payment window that finishes later and sends the page on is the flow working.
+  assert.equal(redirect("https://sso.corp.example/login?done=1", { now: 13_000 }).allow, true);
+  assert.equal(redirect("https://shop.example/thanks", { now: 13_000, click: { at: 9_990, label: "Pay now" } }).allow, true);
+});
+
+test("a page sending itself to a listed ad host with no click is a forced redirect and is cancelled", () => {
+  const forced = extra => decideRedirect({ openerUrl: "https://stream.example/watch", destinationUrl: "https://ads.example/landing", now: 50_000, prefs: {}, ...extra });
+  assert.deepEqual(forced({ adDestination: true }), { allow: false, reason: "forced-ad-redirect" });
+  assert.equal(forced({}).reason, "no-recent-click", "an unlisted host is left alone");
+  assert.equal(forced({ adDestination: true, allowlist: ["stream.example"] }).reason, "allowlisted");
+  assert.equal(forced({ adDestination: true, prefs: { popupBlocker: false } }).reason, "disabled");
+  assert.equal(forced({ adDestination: true, click: { at: 49_900, type: "link", hrefs: ["https://ads.example/landing"] } }).reason, "link-click", "a link the user pressed still goes");
 });
 
 // A click on a film poster (a link to the film on the same site) that sends the tab to an ad instead.

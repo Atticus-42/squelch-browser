@@ -42,12 +42,14 @@ function matches(target, input) {
 
 function change(site, update) {
   const work = writes.then(async () => {
-    const settings = await ctx.settingsStore.load();
-    const boosts = cleanBoosts(settings.boosts);
-    const next = update(cleanBoost(boosts[site]));
-    if (next === null) delete boosts[site];
-    else boosts[site] = cleanBoost(next);
-    await ctx.settingsStore.save({ ...settings, boosts });
+    let boosts;
+    await ctx.settingsStore.update("boosts", saved => {
+      boosts = cleanBoosts(saved);
+      const next = update(cleanBoost(boosts[site]));
+      if (next === null) delete boosts[site];
+      else boosts[site] = cleanBoost(next);
+      return boosts;
+    });
     refreshBoosts({ boosts });
     await ctx.publishBrowserState();
     return { ok: true, value: cleanBoost(boosts[site]), stored: Object.hasOwn(boosts, site) };

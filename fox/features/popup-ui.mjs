@@ -105,16 +105,40 @@ function watchOwnTab(knownTabId, contents) {
     const destinationUrl = event?.url ?? legacyUrl;
     if ((event?.isMainFrame ?? legacyMainFrame) === false || (event?.isSameDocument ?? legacyInPlace) === true) return;
     const { prefs, blockerAllowlist, popupAllowlist } = setting();
+    const openerUrl = contents.getURL();
+    // A listed ad host (the filter lists' frame or $popup rules) is refused even with no click behind it.
+    const adDestination = prefs.contentBlocking !== false && (Boolean(ctx.popupAdHost?.(destinationUrl)) || evaluatePopupRules(ctx.popupMatchers?.() ?? [], destinationUrl, openerUrl) === "block");
     const verdict = decideRedirect({
-      openerUrl: contents.getURL(), destinationUrl, opened: opens.get(contents.id) ?? null, click: clicks.get(contents.id) ?? null,
-      now: Date.now(), prefs, allowlist: popupAllowlist, blockerAllowlist
+      openerUrl, destinationUrl, opened: opens.get(contents.id) ?? null, click: clicks.get(contents.id) ?? null,
+      now: Date.now(), prefs, allowlist: popupAllowlist, blockerAllowlist, adDestination
     });
     if (verdict.allow) return;
     event.preventDefault();
+    if (verdict.reason === "click-hijack") tellPage(contents);
     const tabId = knownTabId ?? ctx.tabIdOfContents?.(contents);
     if (tabId) noteBlocked(tabId, contents, { url: destinationUrl, openerUrl: contents.getURL() });
   });
+  // A new page in the tab starts with no click and no window opened: neither the tab-under rule nor a
+  // notification prompt may lean on a click made on the page before.
+  contents.on("did-navigate", () => { opens.delete(contents.id); clicks.delete(contents.id); });
   contents.once?.("destroyed", () => opens.delete(contents.id));
+}
+
+// Every tab is watched from the start, so a page that sends itself to an ad network without a click is stopped too.
+export function watchTabNavigations(contents) {
+  watchOwnTab(null, contents);
+}
+
+// Was there a real click on this page a moment ago? (Notification prompts need one.)
+export function hadRecentClick(contentsId, now = Date.now()) {
+  const click = clicks.get(contentsId);
+  return Boolean(click) && now - click.at <= GESTURE_MS && now - click.at >= -250;
+}
+
+// A pop-up a click asked for was refused: the page tools then stop a wordless layer laid over the player or
+// the page (the click-catcher that was pressed) from catching clicks, so the next click reaches the player.
+function tellPage(contents) {
+  try { if (!contents.isDestroyed?.()) contents.send?.("fox:page-tools:popup-blocked"); } catch { /* the page went away */ }
 }
 
 // The tab manager asks this for every window.open and target=_blank. The answer is
@@ -128,6 +152,7 @@ export function windowOpenGate(win) {
     const verdict = decideWindowOpen({ openerUrl, targetUrl: url, click, now, prefs, allowlist: popupAllowlist, blockerAllowlist, rules: ctx.popupMatchers?.() ?? [] });
     if (!verdict.allow) {
       if (verdict.reason !== "not-a-web-address") noteBlocked(tabId, contents, { url, openerUrl });
+      if (click && now - click.at <= GESTURE_MS) tellPage(contents);
       return { action: "deny" };
     }
     watchOwnTab(tabId, contents);
@@ -145,9 +170,8 @@ export function windowOpenGate(win) {
 
 export function registerPopupBlocker() {
   // The page tools report each real click before the page's own handlers run, so the gate above knows
-  // what the user pressed. The reply is immediate; the page waits on it.
+  // what the user pressed. Sent async (no reply): pointerdown precedes click and IPC is ordered, so the gate still sees it first.
   ipcMain.on("fox:page-tools:click", (event, info) => {
-    event.returnValue = true;
     const click = cleanClickInfo(info, Date.now());
     if (!click || event.sender.isDestroyed()) return;
     clicks.delete(event.sender.id);

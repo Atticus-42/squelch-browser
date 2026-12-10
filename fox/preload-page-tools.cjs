@@ -175,31 +175,87 @@ if (config?.fingerprint) {
   }
 }
 
+/* youtube-ads:start */
 /* YouTube ads (uBlock Origin's method): YouTube serves ads from the same servers as videos, so
-   blocking addresses can't catch them. Instead the ad entries are removed from the player's data
-   before the player reads it — in the page's first data, JSON.parse, fetch and XHR answers. */
+   blocking addresses can't catch them. Instead the ad entries are removed from YouTube's data before
+   the page reads it — in the page's first player data, JSON.parse, fetch and XHR answers:
+   - player data (/youtubei/v1/player, ytInitialPlayerResponse): the ad schedule, so no video ad starts;
+   - feed, search and watch-page answers (/browse, /search, /next): ad tiles, sponsored results,
+     promoted sidebar videos, the ads panel and the masthead ad, so no empty gap is left where they were.
+   Self-contained: it is copied into the page's world, so it can't use anything from this file. */
 function blockYouTubeAds() {
+  // Player data: these keys schedule the video ads (before, during and after the video).
   const AD_KEYS = ["adPlacements", "playerAds", "adSlots", "adBreakHeartbeatParams"];
-  const AD_TEXT = /"(adPlacements|playerAds|adSlots)"/u;
-  const prune = value => {
-    if (!value || typeof value !== "object") return value;
-    for (const key of AD_KEYS) if (key in value) delete value[key];
-    if (value.playerResponse && typeof value.playerResponse === "object") prune(value.playerResponse);
-    if (Array.isArray(value)) for (const item of value) if (item && typeof item === "object" && item.playerResponse) prune(item.playerResponse);
-    return value;
+  // Feed, search and sidebar: an entry whose only renderer is one of these is an ad.
+  const AD_RENDERERS = ["adSlotRenderer", "promotedSparklesWebRenderer", "promotedSparklesTextSearchRenderer", "promotedVideoRenderer",
+    "compactPromotedVideoRenderer", "displayAdRenderer", "searchPyvRenderer", "inFeedAdLayoutRenderer", "bannerPromoRenderer",
+    "statementBannerRenderer", "videoMastheadAdV3Renderer", "actionCompanionAdRenderer", "adsEngagementPanelContentRenderer"];
+  const AD_RENDERER = new Set(AD_RENDERERS);
+  // A cheap look at an answer's text before parsing it: only answers naming an ad key are rewritten.
+  const AD_TEXT = new RegExp(`"(?:${["adPlacements", "playerAds", "adSlots", ...AD_RENDERERS].join("|")})"`, "u");
+  // YouTube's /browse, /next and /search answers start with one of these; only those are walked.
+  const FEED_ROOTS = ["contents", "onResponseReceivedActions", "onResponseReceivedCommands", "onResponseReceivedEndpoints", "continuationContents", "engagementPanels"];
+  // Wrappers that hold one entry: a grid tile, a feed section, a side panel.
+  const WRAPPERS = ["richItemRenderer", "richSectionRenderer", "engagementPanelSectionListRenderer"];
+  const isObject = value => value !== null && typeof value === "object";
+  const isAdEntry = item => {
+    if (!isObject(item) || Array.isArray(item)) return false;
+    const keys = Object.keys(item);
+    if (keys.length !== 1) return false;
+    if (AD_RENDERER.has(keys[0])) return true;
+    return WRAPPERS.includes(keys[0]) && isObject(item[keys[0]]) && isAdEntry(item[keys[0]].content);
   };
-  const hasAds = value => value && typeof value === "object"
-    && (AD_KEYS.some(key => key in value) || (value.playerResponse && typeof value.playerResponse === "object" && AD_KEYS.some(key => key in value.playerResponse)));
+  // Removes ad entries from lists, and the masthead when it is an ad; true when anything went.
+  const pruneFeed = (node, depth) => {
+    if (depth > 64) return false;
+    let changed = false;
+    if (Array.isArray(node)) {
+      for (let index = node.length - 1; index >= 0; index--) {
+        const item = node[index];
+        if (!isObject(item)) continue;
+        if (isAdEntry(item)) { node.splice(index, 1); changed = true; } else if (pruneFeed(item, depth + 1)) changed = true;
+      }
+      return changed;
+    }
+    for (const key in node) {
+      const child = node[key];
+      if (!isObject(child)) continue;
+      if (key === "masthead" && isAdEntry(child)) { delete node[key]; changed = true; } else if (pruneFeed(child, depth + 1)) changed = true;
+    }
+    return changed;
+  };
+  const prunePlayer = value => {
+    let changed = false;
+    for (const key of AD_KEYS) if (key in value) { delete value[key]; changed = true; }
+    return changed;
+  };
+  // Cleans one parsed answer in place; true when it had ads.
+  const clean = (value, depth = 0) => {
+    if (!isObject(value) || depth > 2) return false;
+    let changed = false;
+    if (Array.isArray(value)) {
+      for (const item of value) if (clean(item, depth + 1)) changed = true;
+      return changed;
+    }
+    if (prunePlayer(value)) changed = true;
+    if (isObject(value.playerResponse) && prunePlayer(value.playerResponse)) changed = true;
+    if (isObject(value.response) && clean(value.response, depth + 1)) changed = true;
+    if (FEED_ROOTS.some(key => key in value) && pruneFeed(value, 0)) changed = true;
+    return changed;
+  };
   const realParse = JSON.parse;
+  const realStringify = JSON.stringify;
   const cleanText = text => {
     if (typeof text !== "string" || !AD_TEXT.test(text)) return text;
     try {
       const data = realParse(text);
-      return hasAds(data) ? JSON.stringify(prune(data)) : text;
+      return clean(data) ? realStringify(data) : text;
     } catch {
       return text;
     }
   };
+  // The player reads a request's text more than once: rewrite it once per request.
+  const cleanedText = new WeakMap();
   const nativeNames = new WeakMap();
   const originalToString = Function.prototype.toString;
   const looksNative = (fake, real) => {
@@ -213,11 +269,12 @@ function blockYouTubeAds() {
   }
   JSON.parse = looksNative(function parse(...args) {
     const value = realParse.apply(this, args);
-    return hasAds(value) ? prune(value) : value;
+    clean(value);
+    return value;
   }, realParse);
   const realJson = Response.prototype.json;
   Response.prototype.json = looksNative(function json() {
-    return realJson.call(this).then(value => (hasAds(value) ? prune(value) : value));
+    return realJson.call(this).then(value => { clean(value); return value; });
   }, realJson);
   const realText = Response.prototype.text;
   Response.prototype.text = looksNative(function text() {
@@ -230,8 +287,15 @@ function blockYouTubeAds() {
       ...descriptor,
       get: looksNative(function () {
         const value = descriptor.get.call(this);
-        if (typeof value === "string") return cleanText(value);
-        return value && typeof value === "object" && hasAds(value) ? prune(value) : value;
+        if (typeof value === "string") {
+          const last = cleanedText.get(this);
+          if (last?.raw === value) return last.text;
+          const text = cleanText(value);
+          cleanedText.set(this, { raw: value, text });
+          return text;
+        }
+        clean(value);
+        return value;
       }, descriptor.get)
     });
   }
@@ -242,11 +306,12 @@ function blockYouTubeAds() {
       Object.defineProperty(window, name, {
         configurable: true,
         get: () => stored,
-        set: value => { stored = hasAds(value) ? prune(value) : value; }
+        set: value => { clean(value); stored = value; }
       });
     } catch { /* already defined by the page */ }
   }
 }
+/* youtube-ads:end */
 
 if (config?.youtubeAds) {
   try {
@@ -306,21 +371,33 @@ if (config?.youtubeAds && isTop) {
       ytd-compact-promoted-video-renderer, ytd-action-companion-ad-renderer, ytd-player-legacy-desktop-watch-ads-renderer,
       #player-ads, .ytp-ad-overlay-container, .ytp-ad-image-overlay, ytd-rich-item-renderer:has(ytd-ad-slot-renderer),
       ytd-reel-video-renderer:has(ytd-ad-slot-renderer), ytm-promoted-sparkles-web-renderer, ad-slot-renderer, ytm-companion-ad-renderer,
+      ytd-search-pyv-renderer, ytd-promoted-sparkles-text-search-renderer, ytd-video-masthead-ad-v3-renderer, ytd-companion-slot-renderer,
+      ytd-rich-section-renderer:has(ytd-statement-banner-renderer), ytd-engagement-panel-section-list-renderer[target-id="engagement-panel-ads"],
+      .ytp-ad-module .ytp-ad-overlay-slot,
       ytd-enforcement-message-view-model, tp-yt-paper-dialog:has(ytd-enforcement-message-view-model),
       tp-yt-iron-overlay-backdrop:has(~ tp-yt-paper-dialog ytd-enforcement-message-view-model) { display: none !important; }`;
     (document.head ?? document.documentElement).append(style);
     let mutedByFox = false;
+    // YouTube plays the ad and then the film in the same video element, so the film's speed is kept
+    // while an ad runs fast and put back as soon as the ad ends.
+    let rateBeforeAd = null;
     const skip = () => {
       const player = document.querySelector("#movie_player, .html5-video-player");
       const video = player?.querySelector("video");
       const adShowing = Boolean(player?.classList.contains("ad-showing") || player?.classList.contains("ad-interrupting"));
       if (adShowing && video) {
         if (!video.muted) { video.muted = true; mutedByFox = true; }
+        // Until the ad's length is known it can't be run to its end: play it at top speed meanwhile.
+        if (rateBeforeAd === null) rateBeforeAd = video.playbackRate;
+        try { if (video.playbackRate !== 16) video.playbackRate = 16; } catch { /* the player refused */ }
         if (Number.isFinite(video.duration) && video.duration > 0 && video.currentTime < video.duration - 0.2) video.currentTime = video.duration - 0.1;
-        document.querySelector(".ytp-skip-ad-button, .ytp-ad-skip-button, .ytp-ad-skip-button-modern, .ytp-ad-skip-button-slot button")?.click();
-      } else if (mutedByFox && video) {
-        video.muted = false;
-        mutedByFox = false;
+        document.querySelector(".ytp-skip-ad-button, .ytp-ad-skip-button, .ytp-ad-skip-button-modern, .ytp-ad-skip-button-slot button, .ytp-ad-skip-button-container button")?.click();
+      } else if (video) {
+        if (mutedByFox) { video.muted = false; mutedByFox = false; }
+        if (rateBeforeAd !== null) {
+          try { if (video.playbackRate === 16) video.playbackRate = rateBeforeAd; } catch { /* leave it */ }
+          rateBeforeAd = null;
+        }
       }
       // The anti-adblock popup pauses the video; start it again once the popup is hidden.
       if (document.querySelector("ytd-enforcement-message-view-model") && video?.paused && !adShowing) void video.play().catch(() => {});
@@ -409,6 +486,33 @@ window.addEventListener("keydown", event => {
    user asked for, and needs to know what they really clicked. Only real clicks count (never ones a script
    makes), and what is reported is the kind of element, the link address if any, and a short button label.
    The report is synchronous so it is in before the page's own click handler can call window.open. */
+/* click-catcher:start */
+// The layers to switch off from a clicked element up: each must be positioned (fixed or absolute), have no
+// words, no form field or media inside, and cover half of a video player (that it doesn't hold) or of the
+// window. The first ancestor that fails stops the walk, so page content and the player itself are never
+// touched. fox/test/click-catcher.test.mjs runs this block on its own.
+function findClickCatchers(start, { window: win, measure, viewport }) {
+  const doc = win.document;
+  const area = rect => Math.max(0, rect.width) * Math.max(0, rect.height);
+  const overlap = (a, b) => Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left)) * Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top));
+  const players = [...doc.querySelectorAll("video, iframe, embed, object")].slice(0, 60)
+    .map(element => ({ element, rect: measure(element) })).filter(({ rect }) => rect.width >= 160 && rect.height >= 90);
+  const { width, height } = viewport();
+  const page = { left: 0, top: 0, right: width, bottom: height, width, height };
+  const found = [];
+  for (let node = start; node && node.nodeType === 1 && node !== doc.body && node !== doc.documentElement; node = node.parentElement) {
+    if (node.matches("video, iframe, embed, object, input, select, textarea") || node.querySelector("video, iframe, embed, object, input, select, textarea")) break;
+    if ((node.textContent ?? "").trim()) break;
+    if (!["fixed", "absolute"].includes(win.getComputedStyle(node).position)) break;
+    const rect = measure(node);
+    const covers = target => overlap(rect, target) >= 0.5 * area(target);
+    if (!players.some(player => covers(player.rect)) && !covers(page)) break;
+    found.push(node);
+  }
+  return found;
+}
+/* click-catcher:end */
+
 // Only the top-level page reports clicks, as before frames ran the page tools.
 const trackClicks = isTop && (config ? config.popupBlocker === true : /^(about|blob):$/u.test(location.protocol));
 if (trackClicks) {
@@ -490,7 +594,7 @@ if (trackClicks) {
     previous = { ...info, at: Date.now() };
     if (kind === "click" && key === lastSent.key && Date.now() - lastSent.at < 1000) return;
     lastSent = { key, at: Date.now() };
-    try { ipcRenderer.sendSync("fox:page-tools:click", payload); } catch { /* the browser went away */ }
+    try { ipcRenderer.send("fox:page-tools:click", payload); } catch { /* the browser went away */ }
   };
   window.addEventListener("pointerdown", event => report(event, "pointerdown"), true);
   window.addEventListener("click", event => report(event, "click"), true);
@@ -501,7 +605,27 @@ if (trackClicks) {
     if (!event.isTrusted) return;
     const hrefs = [];
     const payload = { type: "submit", tag: "form", hrefs, label: "" };
-    try { ipcRenderer.sendSync("fox:page-tools:click", payload); } catch { /* the browser went away */ }
+    try { ipcRenderer.send("fox:page-tools:click", payload); } catch { /* the browser went away */ }
+  }, true);
+  // Squelch refused a pop-up the last click asked for. If what was pressed is a click-catcher (a wordless
+  // layer over the player or the page), it stops catching clicks, so the next click reaches the player.
+  // Real player controls are left alone: only layers that just tried to open a pop-up are ever touched.
+  ipcRenderer.on("fox:page-tools:popup-blocked", () => {
+    if (!previous?.node?.isConnected || Date.now() - previous.at > 5000) return;
+    const layers = findClickCatchers(previous.node, {
+      window,
+      measure: element => element.getBoundingClientRect(),
+      viewport: () => ({ width: window.innerWidth, height: window.innerHeight })
+    });
+    for (const layer of layers) layer.style.setProperty("pointer-events", "none", "important");
+  });
+}
+
+/* Context menu: some sites cancel right-click to stop copying or "inspect". Shift+right-click always
+   opens Squelch's menu (as in Firefox): Squelch listens first, so the page never sees that one. */
+if (web) {
+  window.addEventListener("contextmenu", event => {
+    if (event.isTrusted && event.shiftKey) event.stopImmediatePropagation();
   }, true);
 }
 

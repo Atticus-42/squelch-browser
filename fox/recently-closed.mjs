@@ -61,3 +61,12 @@ export function pickReopen(lastTabHere, lastElsewhere) {
   if (lastElsewhere && (!lastTabHere || lastElsewhere.closedAt > lastTabHere.closedAt)) return "elsewhere";
   return lastTabHere ? "here" : null;
 }
+
+// Whether a normal window that is closing goes into the recently-closed list. While any other window
+// is open (a Private window counts) Squelch is not quitting, so the saved session is about to be
+// overwritten without this window and the entry is the only way back. Only the last window closing
+// quits; with session restore on its tabs come back at the next start, and remembering it too would
+// open them twice.
+export function shouldRememberClosedWindow({ otherWindowsOpen, restoreSession }) {
+  return Boolean(otherWindowsOpen) || !restoreSession;
+}

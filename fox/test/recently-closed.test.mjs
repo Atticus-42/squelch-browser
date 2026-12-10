@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createRecentlyClosed, pickReopen } from "../recently-closed.mjs";
+import { createRecentlyClosed, pickReopen, shouldRememberClosedWindow } from "../recently-closed.mjs";
 
 const windowWith = (...urls) => ({ kind: "window", session: { tabs: urls.map(url => ({ url, title: url })), activeIndex: 0 } });
 
@@ -42,4 +42,12 @@ test("Ctrl+Shift+T brings back whichever was closed last", () => {
   assert.equal(pickReopen(null, { closedAt: 5 }), "elsewhere");
   assert.equal(pickReopen({ closedAt: 5 }, null), "here");
   assert.equal(pickReopen(null, null), null);
+});
+
+test("a closed normal window is remembered whenever another window, even a Private one, stays open", () => {
+  assert.equal(shouldRememberClosedWindow({ otherWindowsOpen: true, restoreSession: true }), true);
+  assert.equal(shouldRememberClosedWindow({ otherWindowsOpen: true, restoreSession: false }), true);
+  // The last window quits: session restore brings it back, otherwise it is the only way back.
+  assert.equal(shouldRememberClosedWindow({ otherWindowsOpen: false, restoreSession: true }), false);
+  assert.equal(shouldRememberClosedWindow({ otherWindowsOpen: false, restoreSession: false }), true);
 });

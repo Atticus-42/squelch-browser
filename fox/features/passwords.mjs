@@ -154,8 +154,7 @@ async function answerLoginOffer(tabId, choice, username) {
   loginOffers.delete(tabId);
   if (!offer) return ctx.publishBrowserState();
   if (choice === "never") {
-    const settings = await ctx.settingsStore.load();
-    await ctx.settingsStore.save({ ...settings, neverSaveLogins: [...new Set([...(settings.neverSaveLogins ?? []), offer.origin])].slice(-500) });
+    await ctx.settingsStore.update("neverSaveLogins", saved => [...new Set([...(saved ?? []), offer.origin])].slice(-500));
   } else if (choice === "save") {
     const name = typeof username === "string" ? username.trim().slice(0, 256) : offer.username;
     try {
@@ -378,8 +377,7 @@ export function registerPasswords() {
     copySecret(password);
   });
   ctx.loginSetting("fox:settings:forget-never-save", async ({ origin }) => {
-    const settings = await ctx.settingsStore.load();
-    await ctx.settingsStore.save({ ...settings, neverSaveLogins: (settings.neverSaveLogins ?? []).filter(item => item !== origin) });
+    await ctx.settingsStore.update("neverSaveLogins", saved => (saved ?? []).filter(item => item !== origin));
     await ctx.publishBrowserState();
   });
 }

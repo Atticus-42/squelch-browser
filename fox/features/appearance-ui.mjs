@@ -51,8 +51,8 @@ export async function applyAppearance() {
 
 export async function setAppearance(name, value) {
   if (!validAppearance(name, value)) return { ok: false };
-  const settings = await ctx.settingsStore.load();
-  await ctx.settingsStore.save({ ...settings, appearance: { ...appearanceOf(settings), [name]: value } });
+  // appearanceOf also reads an old "ui" preference, taken from the latest settings inside the write queue.
+  await ctx.settingsStore.update("appearance", appearance => ({ ...appearanceOf({ ui: ctx.settingsStore.get().ui, appearance }), [name]: value }));
   await applyAppearance();
   await ctx.publishBrowserState();
   return { ok: true };

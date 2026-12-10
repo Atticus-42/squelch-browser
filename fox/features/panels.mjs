@@ -129,19 +129,19 @@ export async function showPanel(id) {
 export async function addPanel(url, title = "") {
   const parsed = normalizeNavigationUrl(String(url ?? ""));
   if (!parsed) throw new Error("Enter a web address for the panel.");
-  const settings = await ctx.settingsStore.load();
-  const panels = panelsOf(settings);
-  if (panels.length >= MAX_PANELS) throw new Error(`Squelch keeps up to ${MAX_PANELS} web panels.`);
-  const existing = panels.find(item => new URL(item.url).origin === parsed.origin);
-  if (existing) return showPanel(existing.id);
   const panel = { id: randomUUID(), url: parsed.href, title: String(title || parsed.hostname.replace(/^www\./u, "")).slice(0, 60) };
-  await ctx.settingsStore.save({ ...settings, webPanels: [...panels, panel] });
-  return showPanel(panel.id);
+  let existing = null;
+  await ctx.settingsStore.update("webPanels", webPanels => {
+    const panels = panelsOf({ webPanels });
+    if (panels.length >= MAX_PANELS) throw new Error(`Squelch keeps up to ${MAX_PANELS} web panels.`);
+    existing = panels.find(item => new URL(item.url).origin === parsed.origin) ?? null;
+    return existing ? webPanels : [...panels, panel];
+  });
+  return showPanel(existing ? existing.id : panel.id);
 }
 
 async function removePanel(id) {
-  const settings = await ctx.settingsStore.load();
-  await ctx.settingsStore.save({ ...settings, webPanels: panelsOf(settings).filter(item => item.id !== id) });
+  await ctx.settingsStore.update("webPanels", webPanels => panelsOf({ webPanels }).filter(item => item.id !== id));
   if (activePanel === id) {
     activePanel = null;
     ctx.fox.attachSideView(null);
@@ -159,8 +159,7 @@ async function removePanel(id) {
 
 async function setPanelWidth(width) {
   if (!PANEL_WIDTHS.includes(width)) return false;
-  const settings = await ctx.settingsStore.load();
-  await ctx.settingsStore.save({ ...settings, webPanelWidth: width });
+  const settings = await ctx.settingsStore.patch({ webPanelWidth: width });
   const panel = panelsOf(settings).find(item => item.id === activePanel);
   if (panel) ctx.fox.attachSideView(panelView(panel), width);
   await ctx.publishBrowserState();

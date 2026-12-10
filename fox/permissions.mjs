@@ -79,7 +79,8 @@ export function createPermissionManager({ decisions = {}, saveDecisions = () => 
 
   return {
     // Resolves from stored decisions or this tab's visit grants before asking.
-    request({ contentsId, url, permission, details }) {
+    // gesture: false when the caller knows no real click came just before (undefined: can't tell).
+    request({ contentsId, url, permission, details, gesture }) {
       if (permission === "notifications" && quietNotifications()) return Promise.resolve(false);
       const { action, keys } = classifyRequest(permission, details);
       const origin = webOrigin(details?.requestingUrl ?? url);
@@ -88,6 +89,9 @@ export function createPermissionManager({ decisions = {}, saveDecisions = () => 
       if (!tabOrigins.has(contentsId)) tabOrigins.set(contentsId, webOrigin(url));
       if (keys.some(key => stored(origin, key) === "block")) return Promise.resolve(false);
       if (keys.every(key => stored(origin, key) === "allow" || visits.get(contentsId)?.get(origin)?.has(key))) return Promise.resolve(true);
+      // Like Firefox: a site may only ask to show notifications from a click. Spam sites ask the moment they
+      // load; that request is refused without a prompt and nothing is remembered, so a later click can ask.
+      if (permission === "notifications" && gesture === false) return Promise.resolve(false);
       const existing = pending.find(item => item.contentsId === contentsId && item.origin === origin &&
         item.keys.length === keys.length && item.keys.every(key => keys.includes(key)));
       if (existing) return new Promise(resolve => existing.waiters.push(resolve));

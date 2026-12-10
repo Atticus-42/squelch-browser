@@ -100,4 +100,12 @@ form.addEventListener("submit", event => {
 });
 
 tick();
-setInterval(tick, 10_000);
+// No clock updates while the page is hidden; catch up the moment it is shown again.
+let clockTimer = null;
+function syncClock() {
+  if (document.hidden) { clearInterval(clockTimer); clockTimer = null; return; }
+  tick();
+  clockTimer ??= setInterval(tick, 10_000);
+}
+document.addEventListener("visibilitychange", syncClock);
+syncClock();

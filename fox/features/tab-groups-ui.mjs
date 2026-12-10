@@ -30,12 +30,11 @@ async function saveAndCloseGroup(groupId) {
   const group = ctx.tabManager.getGroup(groupId);
   if (!group) return false;
   const members = ctx.tabManager.getState().tabs.filter(tab => tab.groupId === groupId && tab.url);
-  const settings = await ctx.settingsStore.load();
   const saved = {
     id: randomUUID(), name: group.name, color: group.color, savedAt: Date.now(),
     tabs: members.slice(0, 100).map(tab => ({ url: tab.url, title: String(tab.title ?? "").slice(0, 160) }))
   };
-  if (saved.tabs.length) await ctx.settingsStore.save({ ...settings, savedGroups: [saved, ...(settings.savedGroups ?? [])].slice(0, MAX_SAVED_GROUPS) });
+  if (saved.tabs.length) await ctx.settingsStore.update("savedGroups", list => [saved, ...(list ?? [])].slice(0, MAX_SAVED_GROUPS));
   const { tabs } = ctx.tabManager.getState();
   if (tabs.length === tabs.filter(tab => tab.groupId === groupId).length) ctx.tabManager.createTab();
   ctx.tabManager.closeGroup(groupId);
@@ -51,14 +50,13 @@ async function openSavedGroup(savedId) {
   const ids = saved.tabs.map(tab => ctx.tabManager.createTab(tab.url, { background: true, lazy: true, title: tab.title }));
   const groupId = ctx.tabManager.groupTabs(ids, { name: saved.name, color: saved.color });
   if (ids[0]) ctx.tabManager.activateTab(ids[0]);
-  await ctx.settingsStore.save({ ...settings, savedGroups: (settings.savedGroups ?? []).filter(item => item.id !== savedId) });
+  await ctx.settingsStore.update("savedGroups", list => (list ?? []).filter(item => item.id !== savedId));
   await ctx.publishBrowserState();
   return Boolean(groupId);
 }
 
 async function deleteSavedGroup(savedId) {
-  const settings = await ctx.settingsStore.load();
-  await ctx.settingsStore.save({ ...settings, savedGroups: (settings.savedGroups ?? []).filter(item => item.id !== savedId) });
+  await ctx.settingsStore.update("savedGroups", list => (list ?? []).filter(item => item.id !== savedId));
   await ctx.publishBrowserState();
 }
 

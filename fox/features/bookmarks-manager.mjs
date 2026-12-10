@@ -15,9 +15,10 @@ export let bookmarksWindow = null;
 const linkStatus = new Map();
 
 /* Bookmarks manager */
-async function saveBookmarks(bookmarks) {
-  const settings = await ctx.settingsStore.load();
-  await ctx.settingsStore.save({ ...settings, bookmarks });
+// change(list) gets the latest saved bookmarks and returns the new list, inside the settings write
+// queue, so a bookmark added from the toolbar while an import or edit runs is never lost.
+async function saveBookmarks(change) {
+  await ctx.settingsStore.update("bookmarks", saved => change(saved ?? []));
   await ctx.publishBrowserState();
 }
 
@@ -147,8 +148,8 @@ export async function importFromBrowser(key, { bookmarks: wantBookmarks = true, 
   const result = { bookmarks: 0, skipped: 0, history: 0 };
   if (wantBookmarks) {
     const incoming = await bookmarksFromProfile(profile.dir);
-    const merged = mergeBookmarks((await ctx.settingsStore.load()).bookmarks ?? [], incoming, { folder: `Imported from ${profile.label}` });
-    await saveBookmarks(merged.bookmarks);
+    let merged;
+    await saveBookmarks(list => (merged = mergeBookmarks(list, incoming, { folder: `Imported from ${profile.label}` })).bookmarks);
     Object.assign(result, { bookmarks: merged.added, skipped: merged.skipped });
   }
   if (wantHistory) {
@@ -159,8 +160,7 @@ export async function importFromBrowser(key, { bookmarks: wantBookmarks = true, 
     const found = await preferencesFromProfile(profile.dir, { tempDir: app.getPath("temp") });
     result.preferences = [];
     if (found.defaultZoom !== undefined) {
-      const settings = await ctx.settingsStore.load();
-      await ctx.settingsStore.save({ ...settings, defaultZoom: found.defaultZoom });
+      await ctx.settingsStore.patch({ defaultZoom: found.defaultZoom });
       ctx.defaultZoom = found.defaultZoom;
       result.preferences.push(`default zoom ${Math.round(found.defaultZoom * 100)}%`);
     }
@@ -177,8 +177,8 @@ export async function importBookmarksHtml(parent = bookmarksWindow) {
   if ((await stat(file)).size > 20 * 1024 * 1024) throw new Error("That file is too large to be a bookmarks export.");
   const incoming = parseBookmarksHtml(await readFile(file, "utf8"));
   if (!incoming.length) throw new Error("No bookmarks were found in that file.");
-  const merged = mergeBookmarks((await ctx.settingsStore.load()).bookmarks ?? [], incoming, { folder: "Imported bookmarks" });
-  await saveBookmarks(merged.bookmarks);
+  let merged;
+  await saveBookmarks(list => (merged = mergeBookmarks(list, incoming, { folder: "Imported bookmarks" })).bookmarks);
   return { bookmarks: merged.added, skipped: merged.skipped };
 }
 
@@ -221,10 +221,14 @@ export function registerBookmarksManager() {
   // Deletes can be undone for a short while: the list from just before is kept.
   let undoBookmarks = null;
   const editBookmarks = (change, { undoable = false } = {}) => async input => {
-    const before = (await ctx.settingsStore.load()).bookmarks ?? [];
-    const after = change(before, input);
+    let before = [];
+    let after = [];
+    await saveBookmarks(list => {
+      before = structuredClone(list);
+      after = change(list, input);
+      return after;
+    });
     if (undoable) undoBookmarks = { list: before, at: Date.now() };
-    await saveBookmarks(after);
     return undoable ? { removed: before.length - after.length } : {};
   };
   ipcMain.handle("fox:bookmarks:state", event => (fromBookmarks(event) ? bookmarksState() : null));
@@ -238,7 +242,7 @@ export function registerBookmarksManager() {
     if (!undoBookmarks || Date.now() - undoBookmarks.at > 60_000) throw new Error("Nothing to undo.");
     const { list } = undoBookmarks;
     undoBookmarks = null;
-    await saveBookmarks(list);
+    await saveBookmarks(() => list);
   });
   bookmarkAction("fox:bookmarks:move", editBookmarks((list, { ids, folder }) => moveBookmarks(list, idList(ids), String(folder ?? ""))));
   bookmarkAction("fox:bookmarks:reorder", editBookmarks((list, { id, beforeId }) => reorderBookmark(list, String(id), typeof beforeId === "string" ? beforeId : null)));

@@ -1,3 +1,4 @@
+import { createSwitchedInterval } from "./idle-timer.mjs";
 import { app, BaseWindow, BrowserWindow, clipboard, ClipboardItem, dialog, ipcMain, Menu, nativeImage, nativeTheme, net, safeStorage, session, shell, WebContentsView, webContents as allWebContents, webFrameMain } from "electron";
 import { ctx } from "./app-context.mjs";
 import { shouldShowWelcome } from "./welcome.mjs";
@@ -50,7 +51,7 @@ import { CAPTURE_SNAPSHOT, isSnapshot, restoreSnapshotScript } from "./page-snap
 import { createPermissionManager, PERMISSION_LABELS } from "./permissions.mjs";
 import { createBrowserShortcutHandler, PAGE_FIRST_COMMANDS, SHORTCUTS } from "./keyboard-shortcuts.mjs";
 import { createSessionStore, sessionFromState } from "./session-store.mjs";
-import { createRecentlyClosed, pickReopen } from "./recently-closed.mjs";
+import { createRecentlyClosed, pickReopen, shouldRememberClosedWindow } from "./recently-closed.mjs";
 import {
   cleanUrl, DEFAULT_SPONSOR_CATEGORIES, HIDE_SHORTS_CSS, isYouTube, pickSegments, REJECT_COOKIES_SCRIPT,
   SPONSOR_CATEGORIES, YOUTUBE_QUALITIES, sponsorLookupUrl, sponsorSkipScript, validYouTubeQuality, youtubePlayerScript, youtubeVideoId
@@ -69,7 +70,7 @@ import { registerScreenshots, startScreenshot } from "./features/screenshots.mjs
 import { fillLoginShortcut, generatedPasswords, loginAttempts, loginOffers, loginPages, loginUsernames, loginsFor, offerLoginSave, originOfUrl, passwordSuggestions, refreshLoginIndex, registerPasswords, siteOfOrigin } from "./features/passwords.mjs";
 import { contentsOfTab, noteDownload, pageLanguages, registerTranslation, translateSelection, translationAction, translationPrefs, translationStates, translationTokens, translationView } from "./features/translation.mjs";
 import { bookmarksWindow, openBookmarkUrl, openBookmarksWindow, publishBookmarksSoon, registerBookmarksManager } from "./features/bookmarks-manager.mjs";
-import { popupNoticeFor, registerPopupBlocker, windowOpenGate } from "./features/popup-ui.mjs";
+import { hadRecentClick, popupNoticeFor, registerPopupBlocker, watchTabNavigations, windowOpenGate } from "./features/popup-ui.mjs";
 import { beginShieldPage, flushShield, openShieldWindow, recordShieldEvent, registerShield, resetShieldPage, shieldPage, startShield } from "./features/shield-ui.mjs";
 import { networkTotal } from "./shield-stats.mjs";
 import { browsingSessions, historyWindow, openHistoryWindow, registerHistoryPage } from "./features/history-page.mjs";
@@ -194,15 +195,13 @@ function uiPrefs(settings) {
 }
 
 async function setDefaultZoom(zoom) {
-  const settings = await settingsStore.load();
-  await settingsStore.save({ ...settings, defaultZoom: zoom });
+  await settingsStore.patch({ defaultZoom: zoom });
   defaultZoom = zoom;
 }
 
 async function setUiPref(name, value) {
   if (!Object.hasOwn(UI_PREFS, name) || typeof value !== "boolean") return { ok: false };
-  const settings = await settingsStore.load();
-  await settingsStore.save({ ...settings, ui: { ...uiPrefs(settings), [name]: value } });
+  await settingsStore.update("ui", ui => ({ ...uiPrefs({ ui }), [name]: value }));
   if (name === "jumpListFrequent" || name === "jumpListClosed") void updateJumpList();
   if (name === "peek") {
     cachedPageToolsSettings.prefs.peek = value;
@@ -239,9 +238,11 @@ async function toggleActiveBookmark() {
   const { activeTabId, tabs } = tabManager.getState();
   const tab = tabs.find(item => item.id === activeTabId);
   if (!tab?.url) return { ok: false, error: "Open a page before bookmarking." };
-  const settings = await settingsStore.load();
-  const result = toggleBookmark(settings.bookmarks ?? [], tab.url, tab.title);
-  await settingsStore.save({ ...settings, bookmarks: result.bookmarks });
+  let result;
+  await settingsStore.update("bookmarks", bookmarks => {
+    result = toggleBookmark(bookmarks ?? [], tab.url, tab.title);
+    return result.bookmarks;
+  });
   await publishBrowserState();
   return { ok: true, saved: result.saved, id: result.saved ? result.bookmarks.at(-1).id : null };
 }
@@ -441,12 +442,14 @@ async function toggleSiteBlocking(tabId) {
   const tab = tabManager.getState().tabs.find(item => item.id === tabId);
   let site = "";
   try { site = siteOf(new URL(tab?.url).hostname); } catch { return { ok: false }; }
-  const settings = await settingsStore.load();
-  const allowlist = new Set(settings.blockerAllowlist ?? []);
-  const nowBlocking = allowlist.has(site);
-  if (nowBlocking) allowlist.delete(site);
-  else allowlist.add(site);
-  await settingsStore.save({ ...settings, blockerAllowlist: [...allowlist].sort() });
+  let nowBlocking = false;
+  await settingsStore.update("blockerAllowlist", saved => {
+    const allowlist = new Set(saved ?? []);
+    nowBlocking = allowlist.has(site);
+    if (nowBlocking) allowlist.delete(site);
+    else allowlist.add(site);
+    return [...allowlist].sort();
+  });
   await refreshBlockerSettings();
   toast(nowBlocking ? `Blocking ads and trackers on ${site}` : `Ads and trackers allowed on ${site}`);
   tabManager.reload(tabId);
@@ -457,11 +460,8 @@ async function toggleSiteBlocking(tabId) {
 // "Always allow" on the pop-up notice: the site's pop-ups (and overlays) are left alone from now on.
 async function allowPopupsOn(site) {
   if (!site) return false;
-  const settings = await settingsStore.load();
-  const allowlist = new Set(settings.popupAllowlist ?? []);
-  allowlist.add(site);
-  await settingsStore.save({ ...settings, popupAllowlist: [...allowlist].sort() });
-  cachedPageToolsSettings = { ...cachedPageToolsSettings, popupAllowlist: [...allowlist].sort() };
+  const { popupAllowlist } = await settingsStore.update("popupAllowlist", saved => [...new Set([...(saved ?? []), site])].sort());
+  cachedPageToolsSettings = { ...cachedPageToolsSettings, popupAllowlist: [...popupAllowlist] };
   await refreshBlockerSettings();
   toast(`Pop-ups allowed on ${site}`);
   return true;
@@ -473,13 +473,15 @@ async function togglePopupAllowed(tabId) {
   let site = "";
   try { site = siteOf(new URL(tab?.url).hostname); } catch { return { ok: false }; }
   if (!site) return { ok: false };
-  const settings = await settingsStore.load();
-  const allowlist = new Set(settings.popupAllowlist ?? []);
-  const nowAllowed = !allowlist.has(site);
-  if (nowAllowed) allowlist.add(site);
-  else allowlist.delete(site);
-  await settingsStore.save({ ...settings, popupAllowlist: [...allowlist].sort() });
-  cachedPageToolsSettings = { ...cachedPageToolsSettings, popupAllowlist: [...allowlist].sort() };
+  let nowAllowed = false;
+  const { popupAllowlist } = await settingsStore.update("popupAllowlist", saved => {
+    const allowlist = new Set(saved ?? []);
+    nowAllowed = !allowlist.has(site);
+    if (nowAllowed) allowlist.add(site);
+    else allowlist.delete(site);
+    return [...allowlist].sort();
+  });
+  cachedPageToolsSettings = { ...cachedPageToolsSettings, popupAllowlist: [...popupAllowlist] };
   await refreshBlockerSettings();
   toast(nowAllowed ? `Pop-ups allowed on ${site}` : `Blocking pop-ups and overlays on ${site}`);
   await publishBrowserState();
@@ -570,7 +572,13 @@ function setupSession(target) {
     // Web panels (messengers) ask like tabs do; the answer is kept per site in Settings > Site permissions.
     const isPage = Boolean(tabManager?.getTabIdForWebContents(contents)) || isPanelContents(contents);
     if (!isPage) return callback(permission === "fullscreen" || permission === "clipboard-sanitized-write");
-    void permissionManager.request({ contentsId: contents.id, url: contents.getURL(), permission, details }).then(callback);
+    // A tab's notification request needs a real click just before it (the page tools report clicks while the
+    // pop-up blocker is on). The click report travels on another channel, so it gets a moment to arrive.
+    const needsClick = permission === "notifications" && !isPanelContents(contents) && cachedPageToolsSettings.prefs.popupBlocker !== false;
+    const gesture = !needsClick ? Promise.resolve(undefined)
+      : hadRecentClick(contents.id) ? Promise.resolve(true)
+        : new Promise(resolve => setTimeout(() => resolve(!contents.isDestroyed() && hadRecentClick(contents.id)), 200));
+    void gesture.then(clicked => permissionManager.request({ contentsId: contents.id, url: contents.getURL(), permission, details, gesture: clicked })).then(callback);
   });
   target.setPermissionCheckHandler((contents, permission, requestingOrigin, details) =>
     !(permission === "notifications" && quietFocusNotifications()) &&
@@ -973,11 +981,27 @@ async function createBrowserWindow({ isPrivate = false, position = null } = {}) 
     focusPage: () => (win.peek?.state() ? win.peek.focus() : win.tabManager?.getActiveView()?.webContents.focus?.())
   });
   browserWindows.add(win);
+  win.fox.window.on("focus", onBrowserWindowFocus);
+  win.fox.window.on("blur", onBrowserWindowBlur);
   useWindow(win);
   const settings = await settingsStore.load();
   win.fox.setFramed?.(uiPrefs(settings).roundedFrame);
   win.fox.window.setBackgroundColor?.(windowBackground({ dark: nativeTheme.shouldUseDarkColors, isPrivate }));
   win.fox.uiView.webContents.on("did-finish-load", () => { void applyAccentTo(win.fox.uiView.webContents); });
+  // A crashed browser UI would leave a blank window with live tabs behind it: load it again and
+  // send it the current state. Give up after repeated crashes so a broken UI can't loop forever.
+  const uiCrashes = [];
+  win.fox.uiView.webContents.on("render-process-gone", (_event, details) => {
+    const ui = win.fox.uiView.webContents;
+    console.error("[squelch] browser UI process gone:", details?.reason);
+    if (details?.reason === "clean-exit" || win.closed || ui.isDestroyed()) return;
+    const at = Date.now();
+    uiCrashes.push(at);
+    while (uiCrashes.length && at - uiCrashes[0] > 60_000) uiCrashes.shift();
+    if (uiCrashes.length > 3) return;
+    ui.once("did-finish-load", () => { void publishBrowserState(); });
+    ui.reload();
+  });
   win.tabManager = createTabManager({
     workspace: isPrivate ? PRIVATE_WORKSPACE : DEFAULT_WORKSPACE,
     createWebContentsView: options => new WebContentsView(options),
@@ -1166,18 +1190,17 @@ async function wipePrivateIfClosed() {
   toast("Private browsing closed — its cookies, site data, and cache were deleted");
 }
 
-async function saveWorkspaces(list) {
-  const settings = await settingsStore.load();
-  await settingsStore.save({ ...settings, workspaces: list });
+// change(list) gets the latest saved workspaces, so two edits made at once both stick.
+async function saveWorkspaces(change) {
+  await settingsStore.update("workspaces", workspaces => change(workspacesOf({ workspaces })));
   await publishBrowserState();
 }
 
 async function createWorkspace(name) {
   const clean = String(name ?? "").trim().slice(0, 40);
   if (!clean) return { ok: false };
-  const list = workspacesOf(await settingsStore.load());
   const id = `${clean.toLowerCase().replace(/[^a-z0-9]+/gu, "-").replace(/^-|-$/gu, "").slice(0, 24) || "space"}-${randomUUID().slice(0, 6)}`;
-  await saveWorkspaces([...list, { id, name: clean }]);
+  await saveWorkspaces(list => [...list, { id, name: clean }]);
   exitSplit();
   tabManager.switchWorkspace(id);
   toast(`Workspace “${clean}” — separate logins from your other workspaces`);
@@ -1188,7 +1211,7 @@ async function renameWorkspace(id, name) {
   const clean = String(name ?? "").trim().slice(0, 40);
   const list = workspacesOf(await settingsStore.load());
   if (!clean || !list.some(item => item.id === id)) return { ok: false };
-  await saveWorkspaces(list.map(item => (item.id === id ? { ...item, name: clean } : item)));
+  await saveWorkspaces(current => current.map(item => (item.id === id ? { ...item, name: clean } : item)));
   return { ok: true };
 }
 
@@ -1207,7 +1230,7 @@ async function deleteWorkspace(id) {
   if (tabManager.getActiveWorkspace() === id) tabManager.switchWorkspace(DEFAULT_WORKSPACE);
   for (const tab of tabManager.getState().tabs.filter(item => item.workspaceId === id)) tabManager.closeTab(tab.id);
   await session.fromPartition(`persist:fox-ws-${id}`).clearStorageData().catch(() => {});
-  await saveWorkspaces(list.filter(item => item.id !== id));
+  await saveWorkspaces(current => current.filter(item => item.id !== id));
   return { ok: true };
 }
 
@@ -1269,6 +1292,8 @@ function startSplit(otherId) {
   const active = tabs.find(item => item.id === activeTabId);
   const other = tabs.find(item => item.id === otherId);
   if (!active || !other || active.id === other.id || active.workspaceId !== other.workspaceId) return false;
+  // A sleeping or restored tab has no page yet; both sides of a split need one.
+  tabManager.wakeTab(other.id);
   split = { left: active.id, right: other.id, ratio: 0.5 };
   fox.setSplitRatio(0.5);
   tabManager.activateTab(active.id);
@@ -1410,7 +1435,7 @@ function registerYouTubeIpc() {
   ipcMain.on("fox:youtube:channel-speed", (event, input) => {
     const speed = cleanSpeed(input?.speed);
     if (!fromYouTubeTab(event) || !validChannel(input?.channel) || speed === null) return;
-    void settingsStore.load().then(settings => settingsStore.save({ ...settings, youtubeChannelSpeeds: setChannelSpeed(settings.youtubeChannelSpeeds, input.channel, speed) }));
+    void settingsStore.update("youtubeChannelSpeeds", speeds => setChannelSpeed(speeds, input.channel, speed));
   });
 }
 
@@ -1512,20 +1537,17 @@ async function acceptCertificateRisk(token) {
   const info = errorPages.get(token);
   if (info?.kind === "https-only" && info.httpUrl) {
     const site = siteOf(new URL(info.httpUrl).hostname);
-    const settings = await settingsStore.load();
-    httpExceptions = [...new Set([...(settings.httpExceptions ?? []), site])].slice(-500);
-    await settingsStore.save({ ...settings, httpExceptions });
+    ({ httpExceptions } = await settingsStore.update("httpExceptions", saved => [...new Set([...(saved ?? []), site])].slice(-500)));
     errorPages.delete(token);
     const contents = tabManager.getTabViews().map(item => item.view.webContents).find(item => item.id === info.contentsId);
     if (contents && !contents.isDestroyed()) void contents.loadURL(info.httpUrl).catch(() => {});
     return true;
   }
   if (!info?.canBypass || !info.fingerprint) return false;
-  const settings = await settingsStore.load();
-  const exceptions = (settings.certExceptions ?? []).filter(item => item.host !== info.host);
-  const certExceptions = [...exceptions, { host: info.host, fingerprint: info.fingerprint, addedAt: new Date().toISOString() }];
-  await settingsStore.save({ ...settings, certExceptions });
-  cachedCertExceptions = certExceptions;
+  await settingsStore.update("certExceptions", saved => [
+    ...(saved ?? []).filter(item => item.host !== info.host),
+    { host: info.host, fingerprint: info.fingerprint, addedAt: new Date().toISOString() }
+  ]);
   errorPages.delete(token);
   const contents = tabManager.getTabViews().map(item => item.view.webContents).find(item => item.id === info.contentsId);
   if (contents && !contents.isDestroyed()) void contents.loadURL(info.url).catch(() => {});
@@ -1582,12 +1604,14 @@ async function sleepTabsNow(ids) {
 async function toggleNeverSleep(url) {
   const site = siteFor(url);
   if (!site) return;
-  const settings = await settingsStore.load();
-  const list = new Set(settings.neverSleepSites ?? []);
-  const keep = !list.has(site);
-  if (keep) list.add(site);
-  else list.delete(site);
-  await settingsStore.save({ ...settings, neverSleepSites: [...list].sort() });
+  let keep = false;
+  await settingsStore.update("neverSleepSites", saved => {
+    const list = new Set(saved ?? []);
+    keep = !list.has(site);
+    if (keep) list.add(site);
+    else list.delete(site);
+    return [...list].sort();
+  });
   toast(keep ? `${site} will stay awake` : `${site} can sleep again`);
 }
 
@@ -1621,9 +1645,11 @@ function downloadSettings() {
 }
 
 async function saveDownloadSettings(changes) {
-  const settings = await settingsStore.load();
-  const next = normalizeDownloadSettings({ ...(settings.downloads ?? {}), ...changes });
-  await settingsStore.save({ ...settings, downloads: Object.fromEntries(Object.entries(next).filter(([key]) => key !== "speedLimit")) });
+  let next;
+  await settingsStore.update("downloads", saved => {
+    next = normalizeDownloadSettings({ ...(saved ?? {}), ...changes });
+    return Object.fromEntries(Object.entries(next).filter(([key]) => key !== "speedLimit"));
+  });
   cachedDownloadSettings = next;
   downloadManager.configure(next);
   publishDownloads();
@@ -1799,6 +1825,10 @@ function checkSchedule() {
 }
 
 // Clipboard catch: offer copied file links (opt-in).
+const clipboardPoll = createSwitchedInterval(() => { void checkClipboard(); }, 1500);
+const anyBrowserWindowFocused = () => [...browserWindows].some(win => !win.fox.window.isDestroyed() && win.fox.window.isFocused());
+function onBrowserWindowFocus() { void checkClipboard(); clipboardPoll.start(); }
+function onBrowserWindowBlur() { setImmediate(() => { if (!anyBrowserWindowFocused()) clipboardPoll.stop(); }); }
 async function checkClipboard() {
   if (!downloadSettings().clipboard) return;
   const text = await clipboard.readText().catch(() => "");
@@ -2151,8 +2181,8 @@ function rememberClosedWindow(win) {
   if (!recentlyClosed || !state) return;
   // The last window closing quits Squelch; with session restore on, its tabs come back at the next
   // start anyway, and remembering it too would open them twice.
-  const othersOpen = [...browserWindows].some(other => other !== win && !other.isPrivate && !other.closed);
-  if (!othersOpen && restoreSessionPref) return;
+  const othersOpen = [...browserWindows].some(other => other !== win && !other.closed);
+  if (!shouldRememberClosedWindow({ otherWindowsOpen: othersOpen, restoreSession: restoreSessionPref })) return;
   if (state.tabs.some(tab => tab.url)) recentlyClosed.add({ kind: "window", session: sessionFromState(state, win.split) });
   else {
     const last = win.tabManager.listClosedTabs()[0];
@@ -2202,6 +2232,9 @@ function restoreTabs(session) {
   if (session.split) {
     split = { left: ids[session.split.left], right: ids[session.split.right], ratio: session.split.ratio ?? 0.5 };
     fox.setSplitRatio(split.ratio);
+    // Both sides are on screen, so both need a page now.
+    tabManager.wakeTab(split.left);
+    tabManager.wakeTab(split.right);
   }
   (session.groups ?? []).forEach((group, index) => {
     const members = ids.filter((_id, tabIndex) => session.tabs[tabIndex].group === index);
@@ -2407,19 +2440,28 @@ async function applySyncedSettings() {
   void publishBrowserState();
 }
 
+// The settings-derived values that hot paths (menus, request filters, page tools) read without
+// waiting. Recomputed from the saved settings after every settings write (see the subscription at
+// startup), so they can no longer drift from what is on disk.
+function refreshSettingsCaches(current) {
+  cachedWorkspaces = workspacesOf(current);
+  searchSettings = searchPrefs(current);
+  cachedMutedSites = current.mutedSites ?? [];
+  cachedPageToolsSettings = { prefs: uiPrefs(current), blockerAllowlist: current.blockerAllowlist ?? [], popupAllowlist: current.popupAllowlist ?? [], redditFilters: current.redditFilters ?? {},
+    redditTags: cleanUserTags(current.redditTags), imageSearchEngine: validImageSearchEngine(current.imageSearchEngine) ? current.imageSearchEngine : "lens" };
+  cachedNeverSleep = current.neverSleepSites ?? [];
+  cachedCertExceptions = current.certExceptions ?? [];
+  restoreSessionPref = uiPrefs(current).restoreSession;
+  defaultZoom = defaultZoomOf(current);
+}
+
 async function publishBrowserState() {
   if (tabManager) void wipePrivateIfClosed();
   paintWindows();
   if (settingsStore) {
     const current = await settingsStore.load();
     refreshBoosts(current);
-    cachedWorkspaces = workspacesOf(current);
-    searchSettings = searchPrefs(current);
-    cachedMutedSites = current.mutedSites ?? [];
-    cachedPageToolsSettings = { prefs: uiPrefs(current), blockerAllowlist: current.blockerAllowlist ?? [], popupAllowlist: current.popupAllowlist ?? [], redditFilters: current.redditFilters ?? {},
-      redditTags: cleanUserTags(current.redditTags), imageSearchEngine: validImageSearchEngine(current.imageSearchEngine) ? current.imageSearchEngine : "lens" };
-    cachedNeverSleep = current.neverSleepSites ?? [];
-    cachedCertExceptions = current.certExceptions ?? [];
+    refreshSettingsCaches(current);
   }
   for (const win of [...browserWindows]) {
     const state = await browserState(win);
@@ -2482,9 +2524,7 @@ function registerIpc() {
     let host = "";
     try { host = new URL(event.senderFrame?.url ?? event.sender.getURL()).hostname; } catch { /* not a page */ }
     if (!tabManager.getTabIdForWebContents(event.sender) || !isRedditHost(host) || cachedPageToolsSettings.prefs.redditUserTags === false) return null;
-    const settings = await settingsStore.load();
-    const redditTags = setUserTag(settings.redditTags, String(user ?? "").slice(0, 60), String(text ?? "").slice(0, 80), color);
-    await settingsStore.save({ ...settings, redditTags });
+    const { redditTags } = await settingsStore.update("redditTags", saved => setUserTag(saved, String(user ?? "").slice(0, 60), String(text ?? "").slice(0, 80), color));
     cachedPageToolsSettings = { ...cachedPageToolsSettings, redditTags };
     return redditTags;
   });
@@ -2500,8 +2540,7 @@ function registerIpc() {
   });
   ipcMain.handle("fox:settings:set-image-search-engine", async (event, engine) => {
     if (event.sender !== settingsWindow?.webContents || !validImageSearchEngine(engine)) return { ok: false };
-    const settings = await settingsStore.load();
-    await settingsStore.save({ ...settings, imageSearchEngine: engine });
+    await settingsStore.patch({ imageSearchEngine: engine });
     cachedPageToolsSettings = { ...cachedPageToolsSettings, imageSearchEngine: engine };
     return { ok: true };
   });
@@ -2845,39 +2884,33 @@ function registerIpc() {
   });
   ipcMain.handle("fox:settings:unblock-site", async (event, site) => {
     if (event.sender !== settingsWindow?.webContents || typeof site !== "string") return { ok: false };
-    const settings = await settingsStore.load();
-    await settingsStore.save({ ...settings, blockerAllowlist: (settings.blockerAllowlist ?? []).filter(item => item !== site) });
+    await settingsStore.update("blockerAllowlist", saved => (saved ?? []).filter(item => item !== site));
     await refreshBlockerSettings();
     await publishBrowserState();
     return { ok: true };
   });
   ipcMain.handle("fox:settings:allow-popups-remove", async (event, site) => {
     if (event.sender !== settingsWindow?.webContents || typeof site !== "string") return { ok: false };
-    const settings = await settingsStore.load();
-    const popupAllowlist = (settings.popupAllowlist ?? []).filter(item => item !== site);
-    await settingsStore.save({ ...settings, popupAllowlist });
-    cachedPageToolsSettings = { ...cachedPageToolsSettings, popupAllowlist };
+    const { popupAllowlist } = await settingsStore.update("popupAllowlist", saved => (saved ?? []).filter(item => item !== site));
+    cachedPageToolsSettings = { ...cachedPageToolsSettings, popupAllowlist: [...popupAllowlist] };
     await refreshBlockerSettings();
     await publishBrowserState();
     return { ok: true };
   });
   ipcMain.handle("fox:settings:set-sponsor-categories", async (event, categories) => {
     if (event.sender !== settingsWindow?.webContents || !Array.isArray(categories)) return { ok: false };
-    const settings = await settingsStore.load();
-    await settingsStore.save({ ...settings, sponsorCategories: categories.filter(name => Object.hasOwn(SPONSOR_CATEGORIES, name)) });
+    await settingsStore.patch({ sponsorCategories: categories.filter(name => Object.hasOwn(SPONSOR_CATEGORIES, name)) });
     sponsorCache.clear();
     return { ok: true };
   });
   ipcMain.handle("fox:settings:set-youtube-quality", async (event, quality) => {
     if (event.sender !== settingsWindow?.webContents || !validYouTubeQuality(quality)) return { ok: false };
-    const settings = await settingsStore.load();
-    await settingsStore.save({ ...settings, youtubeQuality: quality });
+    await settingsStore.patch({ youtubeQuality: quality });
     return { ok: true };
   });
   ipcMain.handle("fox:settings:set-youtube-speed", async (event, speed) => {
     if (event.sender !== settingsWindow?.webContents || !YOUTUBE_SPEEDS.includes(speed)) return { ok: false };
-    const settings = await settingsStore.load();
-    await settingsStore.save({ ...settings, youtubeSpeed: speed });
+    await settingsStore.patch({ youtubeSpeed: speed });
     return { ok: true };
   });
   ipcMain.handle("fox:settings:set-default-zoom", async (event, zoom) => {
@@ -2893,22 +2926,17 @@ function registerIpc() {
   });
   ipcMain.handle("fox:settings:set-sleep-minutes", async (event, minutes) => {
     if (event.sender !== settingsWindow?.webContents || !SLEEP_AFTER_MINUTES.includes(minutes)) return { ok: false };
-    const settings = await settingsStore.load();
-    await settingsStore.save({ ...settings, memorySaverMinutes: minutes });
+    await settingsStore.patch({ memorySaverMinutes: minutes });
     return { ok: true };
   });
   ipcMain.handle("fox:settings:wake-site", async (event, site) => {
     if (event.sender !== settingsWindow?.webContents || typeof site !== "string") return { ok: false };
-    const settings = await settingsStore.load();
-    await settingsStore.save({ ...settings, neverSleepSites: (settings.neverSleepSites ?? []).filter(item => item !== site) });
+    await settingsStore.update("neverSleepSites", saved => (saved ?? []).filter(item => item !== site));
     return { ok: true };
   });
   ipcMain.handle("fox:settings:remove-cert-exception", async (event, host) => {
     if (event.sender !== settingsWindow?.webContents || typeof host !== "string") return { ok: false };
-    const settings = await settingsStore.load();
-    const certExceptions = (settings.certExceptions ?? []).filter(item => item.host !== host);
-    await settingsStore.save({ ...settings, certExceptions });
-    cachedCertExceptions = certExceptions;
+    await settingsStore.update("certExceptions", saved => (saved ?? []).filter(item => item.host !== host));
     return { ok: true };
   });
   ipcMain.handle("fox:settings:clear-history", async event => {
@@ -2935,9 +2963,8 @@ function registerIpc() {
   ctx.loginSetting = loginSetting;
   loginSetting("fox:settings:reddit-filters-get", async () => ({ redditFilters: cleanRedditFilters((await settingsStore.load()).redditFilters) }));
   loginSetting("fox:settings:reddit-filters", async input => {
-    const settings = await settingsStore.load();
     const redditFilters = cleanRedditFilters(input);
-    await settingsStore.save({ ...settings, redditFilters });
+    await settingsStore.patch({ redditFilters });
     cachedPageToolsSettings = { ...cachedPageToolsSettings, redditFilters };
     return { redditFilters };
   });
@@ -2949,26 +2976,25 @@ function registerIpc() {
   loginSetting("fox:settings:secure-dns", async ({ mode, custom }) => {
     if (!SECURE_DNS.some(item => item.id === mode)) throw new Error("Choose a DNS option.");
     if (mode === "custom" && !/^https:\/\/[^\s]+$/u.test(String(custom ?? ""))) throw new Error("Enter the provider's DNS-over-HTTPS address, starting with https://");
-    const settings = await settingsStore.load();
-    await settingsStore.save({ ...settings, secureDns: { mode, custom: mode === "custom" ? String(custom) : "" } });
+    await settingsStore.patch({ secureDns: { mode, custom: mode === "custom" ? String(custom) : "" } });
     await applyPrivacySettings();
     await publishBrowserState();
   });
   loginSetting("fox:settings:remove-http-exception", async ({ host }) => {
-    const settings = await settingsStore.load();
-    await settingsStore.save({ ...settings, httpExceptions: (settings.httpExceptions ?? []).filter(item => item !== host) });
+    await settingsStore.update("httpExceptions", saved => (saved ?? []).filter(item => item !== host));
     await applyPrivacySettings();
     await publishBrowserState();
   });
   loginSetting("fox:settings:search", async changes => {
-    const settings = await settingsStore.load();
-    const current = settings.search ?? {};
-    const next = {
-      engine: SEARCH_ENGINES.some(item => item.id === changes.engine) ? changes.engine : current.engine ?? SEARCH_ENGINES[0].id,
-      keywords: changes.resetKeywords ? [...DEFAULT_KEYWORDS] : Array.isArray(changes.keywords) ? cleanKeywords(changes.keywords) : searchPrefs(settings).keywords
-    };
-    if (Array.isArray(changes.keywords) && next.keywords.length !== changes.keywords.length) throw new Error("A keyword needs a unique short word, a name, and an address with %s where the search words go.");
-    await settingsStore.save({ ...settings, search: next });
+    await settingsStore.update("search", saved => {
+      const current = saved ?? {};
+      const next = {
+        engine: SEARCH_ENGINES.some(item => item.id === changes.engine) ? changes.engine : current.engine ?? SEARCH_ENGINES[0].id,
+        keywords: changes.resetKeywords ? [...DEFAULT_KEYWORDS] : Array.isArray(changes.keywords) ? cleanKeywords(changes.keywords) : searchPrefs({ search: saved }).keywords
+      };
+      if (Array.isArray(changes.keywords) && next.keywords.length !== changes.keywords.length) throw new Error("A keyword needs a unique short word, a name, and an address with %s where the search words go.");
+      return next;
+    });
     await publishBrowserState();
     newTabUrl = await newTabPageUrl();
   });
@@ -3050,6 +3076,8 @@ function wireTabEvents(view, win) {
     watchForDoubleEscape(win, input, handled);
   });
   view.webContents.on("context-menu", (_event, params) => showContextMenu(view.webContents, params, { page: true }));
+  // Forced redirects to ad networks and tab-unders are judged for every tab, not only after a click.
+  watchTabNavigations(view.webContents);
   const contentsId = view.webContents.id;
   view.webContents.on("did-finish-load", () => { void checkReaderable(view.webContents); });
   view.webContents.on("did-navigate", (_event, url) => { void applyPageStyles(view.webContents, url); });
@@ -3196,11 +3224,13 @@ app.whenReady().then(async () => {
   const profileDir = app.getPath("userData");
   const showWelcome = shouldShowWelcome(Object.fromEntries(["settings", "bookmarks", "history", "session"].map(name => [name, existsSync(join(profileDir, `${name}.json`))])));
   settingsStore = createSettingsStore({ filePath: join(app.getPath("userData"), "settings.json"), safeStorage });
-  if (showWelcome) await settingsStore.save({ ...await settingsStore.load(), welcomeShown: true });
+  // A private copy: the store's snapshot is frozen and some caches are adjusted in place.
+  settingsStore.subscribe(next => refreshSettingsCaches(structuredClone(next)));
+  if (showWelcome) await settingsStore.patch({ welcomeShown: true });
   sessionStore = createSessionStore({ filePath: join(app.getPath("userData"), "session.json") });
   recentlyClosed = createRecentlyClosed({ filePath: join(app.getPath("userData"), "recently-closed.json") });
   startTabArchive(join(app.getPath("userData"), "archived-tabs.json"));
-  searchSettings = searchPrefs(await settingsStore.load());
+  refreshSettingsCaches(await settingsStore.load());
   await applyPrivacySettings();
   startShield(app.getPath("userData"));
   historyStore = createHistoryStore({ filePath: join(app.getPath("userData"), "history.json"), isSearchPage: url => isSearchPage(url, searchSettings) });
@@ -3238,7 +3268,7 @@ app.whenReady().then(async () => {
   permissionManager = createPermissionManager({
     decisions: savedSettings.sitePermissions && typeof savedSettings.sitePermissions === "object" ? savedSettings.sitePermissions : {},
     saveDecisions: sitePermissions => {
-      void settingsStore.load().then(settings => settingsStore.save({ ...settings, sitePermissions })).then(publishBrowserState);
+      void settingsStore.patch({ sitePermissions }).then(publishBrowserState);
     },
     quietNotifications: quietFocusNotifications,
     onChange: publishPermissions
@@ -3249,10 +3279,7 @@ app.whenReady().then(async () => {
   setupSession(session.defaultSession);
   void loadContentBlocker().catch(() => {});
   {
-    const loaded = await settingsStore.load();
-    restoreSessionPref = uiPrefs(loaded).restoreSession;
-    applySpelling(uiPrefs(loaded).checkSpelling);
-    defaultZoom = defaultZoomOf(loaded);
+    applySpelling(uiPrefs(await settingsStore.load()).checkSpelling);
   }
   credentialStore = createCredentialStore({ filePath: join(app.getPath("userData"), "credentials.json"), safeStorage });
   await refreshLoginIndex().catch(() => {});
@@ -3263,6 +3290,10 @@ app.whenReady().then(async () => {
   routeIpcToSenderWindow();
   await applyAppearance();
   nativeTheme.on("updated", paintWindows);
+  // GPU and utility process crashes otherwise leave no trace in the log.
+  app.on("child-process-gone", (_event, details) => {
+    console.error("[squelch] child process gone:", details?.type, details?.reason, details?.exitCode, details?.name ?? "");
+  });
   // Squelch's own pages (UI, managers, new tab, error pages) get the chosen accent as they load.
   app.on("web-contents-created", (_event, contents) => {
     contents.on("did-finish-load", () => { void applyAccentTo(contents); });
@@ -3276,11 +3307,10 @@ app.whenReady().then(async () => {
   await loadFactCheckState().catch(() => {});
   void readyWidevine();
   void startUpdates().catch(() => {});
-  cachedCertExceptions = (await settingsStore.load()).certExceptions ?? [];
   setInterval(() => { void sleepIdleTabs().catch(() => {}); }, 60_000);
   setInterval(() => { void tidyTabs().catch(() => {}); }, 60_000);
   setInterval(checkSchedule, 20_000);
-  setInterval(checkClipboard, 1500);
+  if (anyBrowserWindowFocused()) clipboardPoll.start();
   const saved = restoreSessionPref ? sessionStore.load() : { tabs: [] };
   const firstWindow = currentWindow;
   restoreTabs(saved);

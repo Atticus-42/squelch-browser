@@ -4,6 +4,7 @@ import { readFileSync, writeFileSync, renameSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { ctx } from "../app-context.mjs";
+import { createSwitchedInterval } from "../idle-timer.mjs";
 import { createFocusTimer, focusPreferences, focusSite, FOCUS_DURATIONS } from "../focus.mjs";
 
 let timer;
@@ -69,13 +70,21 @@ export async function startFocusService(directory) {
     writeFileSync(temporary, JSON.stringify(value), { mode: 0o600 });
     renameSync(temporary, file);
   }, onComplete: completed });
-  // Wall-clock checks also catch sleep and clock changes. No per-second disk writes.
-  setInterval(() => {
-    try {
-      timer.tick();
-      enforceFocus();
-    } catch (error) { console.warn("Focus timer could not be saved:", error.message); }
-  }, 1000).unref();
+  syncTicker();
+}
+
+// Wall-clock checks also catch sleep and clock changes. No per-second disk writes. The 1 s timer only
+// runs while a session is running, and stops itself on the first tick that finds none.
+const ticker = createSwitchedInterval(() => {
+  try {
+    timer.tick();
+    enforceFocus();
+  } catch (error) { console.warn("Focus timer could not be saved:", error.message); }
+  if (!timer?.view().running) ticker.stop();
+}, 1000);
+function syncTicker() {
+  if (timer?.view().running) ticker.start();
+  else ticker.stop();
 }
 
 function showHold(contents, url, site) {
@@ -132,6 +141,7 @@ export function focusCommand(name) {
     if (timer.start(minutes, name === "focus-break" ? "break" : "focus")) {
       completion = null;
       notification?.close();
+      syncTicker();
       ctx.permissionManager?.quietChanged?.();
       enforceFocus();
       sendState();

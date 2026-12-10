@@ -16,7 +16,7 @@ function fixture(t) {
   const settings = { prefs: {}, popupAllowlist: [], blockerAllowlist: [] };
   const counts = [];
   const ctx = { popupSettings: () => settings, publishBrowserState() {}, popupAdHost: () => false };
-  const api = vm.runInNewContext(`(() => { ${source}\nreturn { registerPopupBlocker, windowOpenGate, popupNoticeFor }; })()`, {
+  const api = vm.runInNewContext(`(() => { ${source}\nreturn { registerPopupBlocker, windowOpenGate, popupNoticeFor, hadRecentClick, watchTabNavigations }; })()`, {
     ...decisions, siteOf, evaluatePopupRules, ipcMain, ctx,
     recordShieldEvent: (...args) => counts.push(args), shieldPage: () => ({ document: 1 }),
     URL, setTimeout, clearTimeout,
@@ -35,7 +35,7 @@ function fixture(t) {
     return api.windowOpenGate(win)({ tabId: "opener", contents: opener, url: "about:blank", blank: true });
   };
   t.after(() => popup.emit("destroyed"));
-  return { api, ctx, settings, counts, popup, closed, open, active: () => active };
+  return { api, ctx, settings, counts, popup, closed, open, active: () => active, ipcMain, opener, win };
 }
 
 test("a watched blank closes at the unlisted redirector and reports the block on the opener", t => {
@@ -68,3 +68,32 @@ for (const override of ["popupAllowlist", "blockerAllowlist", "disabled"]) {
     assert.equal(f.counts.length, 0);
   });
 }
+
+test("a blocked pop-up from a click tells the page, so a click-catcher layer can stop catching clicks", t => {
+  const f = fixture(t);
+  const sent = [];
+  f.opener.send = channel => sent.push(channel);
+  f.ipcMain.emit("fox:page-tools:click", { sender: f.opener }, { type: "other", label: "" });
+  const gate = f.api.windowOpenGate(f.win)({ tabId: "opener", contents: f.opener, url: "https://ads.example/pop", blank: false });
+  assert.equal(gate.action, "deny");
+  assert.deepEqual(sent, ["fox:page-tools:popup-blocked"]);
+  assert.equal(f.api.hadRecentClick(f.opener.id), true);
+  assert.equal(f.api.hadRecentClick(99), false);
+  // A new page in the tab doesn't inherit the click made on the page before.
+  f.opener.emit("did-navigate", {}, "https://other.example/");
+  assert.equal(f.api.hadRecentClick(f.opener.id), false);
+});
+
+test("every tab is watched for a page sending itself to a listed ad host with no click", t => {
+  const f = fixture(t);
+  const tab = Object.assign(new EventEmitter(), { id: 7, getURL: () => "https://stream.example/watch", isDestroyed: () => false });
+  f.api.watchTabNavigations(tab);
+  f.ctx.tabIdOfContents = () => "tab7";
+  f.ctx.popupAdHost = url => url.includes("ads.example");
+  const navigate = url => { let prevented = false; tab.emit("will-navigate", { url, isMainFrame: true, isSameDocument: false, preventDefault: () => { prevented = true; } }); return prevented; };
+  assert.equal(navigate("https://ads.example/landing"), true);
+  assert.equal(f.counts.length, 1);
+  assert.equal(navigate("https://news.example/story"), false, "an unlisted site is left alone");
+  f.settings.prefs.contentBlocking = false;
+  assert.equal(navigate("https://ads.example/landing"), false, "with content blocking off the list doesn't count");
+});

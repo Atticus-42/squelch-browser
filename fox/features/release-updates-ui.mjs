@@ -70,8 +70,7 @@ export function registerUpdates() {
   ctx.loginSetting("fox:settings:updates:get", () => ({ updates: snapshot() }));
   ctx.loginSetting("fox:settings:updates:mode", async input => {
     if (!RELEASE_MODES.includes(input.mode)) throw new Error("Unknown update setting.");
-    const settings = await ctx.settingsStore.load();
-    await ctx.settingsStore.save({ ...settings, updates: { ...(settings.updates ?? {}), mode: input.mode } });
+    await ctx.settingsStore.update("updates", updates => ({ ...(updates ?? {}), mode: input.mode }));
     mode = input.mode;
     publish(checker?.snapshot());
     return { updates: snapshot() };

@@ -34,10 +34,19 @@ export const wantedFilterLists = prefs => ({
 // Adblock Plus / uBlock extensions to CSS that browsers can't apply as a stylesheet.
 const PROCEDURAL = /:-abp-|:has-text\(|:xpath\(|:matches-|:upward\(|:remove\(|:remove-attr\(|:remove-class\(|:style\(|:min-text-length|:watch-attr|:others\(|:if\(|:if-not\(|:nth-ancestor|:spath|:contains\(|:not\(\s*:(?:has-text|matches-|xpath|upward)/u;
 const REFRESH_MS = 4 * 24 * 60 * 60 * 1000;
-const SAFE_OPTIONS = new Set([
-  "third-party", "3p", "script", "image", "stylesheet", "css", "xmlhttprequest", "xhr", "subdocument", "frame",
-  "ping", "media", "font", "other", "websocket", "object", "important", "all"
-]);
+// Request types a rule can be limited to, as bits matching Electron's details.resourceType values.
+const TYPE_BITS = { mainFrame: 1, subFrame: 2, stylesheet: 4, script: 8, image: 16, font: 32, object: 64, xhr: 128, ping: 256, cspReport: 512, media: 1024, webSocket: 2048, other: 4096 };
+const ALL_TYPES = 8191;
+// Filter-list option name -> bits. "other" also covers CSP reports, which lists have no name for.
+const OPTION_TYPES = {
+  script: TYPE_BITS.script, image: TYPE_BITS.image, stylesheet: TYPE_BITS.stylesheet, css: TYPE_BITS.stylesheet,
+  xmlhttprequest: TYPE_BITS.xhr, xhr: TYPE_BITS.xhr, subdocument: TYPE_BITS.subFrame, frame: TYPE_BITS.subFrame,
+  ping: TYPE_BITS.ping, media: TYPE_BITS.media, font: TYPE_BITS.font, other: TYPE_BITS.other | TYPE_BITS.cspReport,
+  websocket: TYPE_BITS.webSocket, object: TYPE_BITS.object
+};
+const SAFE_OPTIONS = new Set(["third-party", "3p", "important", "all", ...Object.keys(OPTION_TYPES)]);
+// A type option or its negation ("~image"); other options ("~third-party") stay unsupported.
+const optionAllowed = option => SAFE_OPTIONS.has(option) || (option.startsWith("~") && option.slice(1) in OPTION_TYPES);
 const HOST = /^[a-z0-9-]+(\.[a-z0-9-]+)+$/u;
 const SECOND_LEVEL = new Set(["co", "com", "net", "org", "gov", "edu", "ac", "or", "ne", "go", "mil", "gv", "nic", "ltd", "plc"]);
 
@@ -81,6 +90,10 @@ export function emptyCosmetic() {
 export function parseFilterList(text) {
   const hosts = new Set();
   const exceptions = new Set();
+  // Only hosts whose rules are limited to some request types get an entry; a host in the Set without one
+  // applies to every type, which keeps the common case free.
+  const hostTypes = new Map();
+  const exceptionTypes = new Map();
   const cosmetic = emptyCosmetic();
   const popups = { blocks: [], allows: [] };
   for (const raw of String(text).split(/\r?\n/u)) {
@@ -106,11 +119,51 @@ export function parseFilterList(text) {
     const host = match[1].toLowerCase();
     if (!HOST.test(host)) continue;
     const options = match[2] ? match[2].split(",").map(option => option.trim().toLowerCase()) : [];
-    if (!options.every(option => SAFE_OPTIONS.has(option))) continue;
-    (exception ? exceptions : hosts).add(host);
+    if (!options.every(optionAllowed)) continue;
+    const mask = typeMaskOf(options);
+    if (!mask) continue;
+    if (exception) addRule(exceptions, exceptionTypes, host, mask);
+    else addRule(hosts, hostTypes, host, mask);
   }
-  return { hosts, exceptions, cosmetic, popups };
+  return { hosts, exceptions, hostTypes, exceptionTypes, cosmetic, popups };
 }
+
+// Turns "$script,~image"-style options into a type bitmask: the listed types only, or all types but
+// the negated ones. No type options at all means every type.
+function typeMaskOf(options) {
+  let allowed = 0;
+  let denied = 0;
+  for (const option of options) {
+    const negated = option.startsWith("~");
+    const bits = OPTION_TYPES[negated ? option.slice(1) : option];
+    if (!bits) continue;
+    if (negated) denied |= bits;
+    else allowed |= bits;
+  }
+  if (!allowed && !denied) return ALL_TYPES;
+  return (allowed || ALL_TYPES) & ~denied;
+}
+
+// Records a rule for a host. Several rules for one host OR their types together; an all-types rule
+// wins outright, so the host leaves the sparse type map.
+function addRule(set, types, host, mask) {
+  const known = set.has(host);
+  set.add(host);
+  if (mask === ALL_TYPES) {
+    types.delete(host);
+  } else if (!known) {
+    types.set(host, mask);
+  } else if (types.has(host)) {
+    const merged = types.get(host) | mask;
+    if (merged === ALL_TYPES) types.delete(host);
+    else types.set(host, merged);
+  }
+}
+
+// Does the rule on this host (a member of its Set) cover this request type bit?
+const covers = (types, host, bit) => !types.has(host) || (types.get(host) & bit) !== 0;
+
+const COSMETIC_CACHE_SIZE = 32;
 
 function hostAndParents(hostname) {
   const labels = String(hostname ?? "").toLowerCase().split(".");
@@ -127,14 +180,32 @@ function hideRules(selectors) {
 export function createCosmeticFilter(cosmetic = emptyCosmetic()) {
   const generic = [...cosmetic.generic].filter(selector => !cosmetic.genericExceptions.has(selector));
   const genericCss = hideRules(generic);
+  // Sites with a #@# exception need the whole generic sheet rebuilt (~1.5 MB), so those results are kept
+  // for a few recent hostnames. Other sites reuse the shared generic string and are cheap. The cache
+  // lives and dies with this filter, so a list reload (which builds a new blocker) starts it empty.
+  const cache = new Map();
   return {
     size: generic.length,
+    get cacheSize() { return cache.size; },
+    clearCache() { cache.clear(); },
     cssFor(hostname) {
-      const hosts = hostAndParents(hostname);
+      const key = String(hostname ?? "").toLowerCase();
+      const cached = cache.get(key);
+      if (cached !== undefined) {
+        cache.delete(key);
+        cache.set(key, cached); // most recently used goes last
+        return cached;
+      }
+      const hosts = hostAndParents(key);
       const excluded = new Set(hosts.flatMap(host => [...(cosmetic.exceptions.get(host) ?? [])]));
       const specific = hosts.flatMap(host => [...(cosmetic.specific.get(host) ?? [])]).filter(selector => !excluded.has(selector));
       const base = excluded.size ? hideRules(generic.filter(selector => !excluded.has(selector))) : genericCss;
-      return [base, hideRules(specific)].filter(Boolean).join("\n");
+      const css = [base, hideRules(specific)].filter(Boolean).join("\n");
+      if (excluded.size) {
+        cache.set(key, css);
+        if (cache.size > COSMETIC_CACHE_SIZE) cache.delete(cache.keys().next().value);
+      }
+      return css;
     }
   };
 }
@@ -168,22 +239,26 @@ function suffixes(host) {
   return labels.map((_label, index) => labels.slice(index).join(".")).slice(0, -1);
 }
 
-export function createBlocker({ hosts = new Set(), exceptions = new Set(), cosmetic = emptyCosmetic(), trackerHosts = new Set(), popups = { blocks: [], allows: [] } } = {}) {
+export function createBlocker({ hosts = new Set(), exceptions = new Set(), hostTypes = new Map(), exceptionTypes = new Map(), cosmetic = emptyCosmetic(), trackerHosts = new Set(), popups = { blocks: [], allows: [] } } = {}) {
   const cosmeticFilter = createCosmeticFilter(cosmetic);
+  // Blocked unless an exception on the host or a parent covers this request type.
+  const listed = (candidates, bit) =>
+    candidates.some(host => hosts.has(host) && (bit ? covers(hostTypes, host, bit) : !hostTypes.has(host)))
+    && !candidates.some(host => exceptions.has(host) && (bit ? covers(exceptionTypes, host, bit) : !exceptionTypes.has(host)));
   return {
     size: hosts.size,
     // Rules with the $popup option: they decide on new tabs and windows only, never on subresources.
     popupMatcher: createPopupMatcher(popups, { siteOf }),
     popupSize: popups.blocks.length,
     // True when a URL is on a listed ad network host (used to close pop-ups that redirect to one).
+    // A pop-up redirect loads as a frame, so only rules that cover frames count.
     isAdUrl(url) {
       let host;
       try { host = new URL(url).hostname.toLowerCase(); } catch { return false; }
-      const candidates = suffixes(host);
-      if (candidates.some(candidate => exceptions.has(candidate))) return false;
-      return candidates.some(candidate => hosts.has(candidate));
+      return listed(suffixes(host), TYPE_BITS.subFrame);
     },
     cosmeticSize: cosmeticFilter.size,
+    cosmeticCacheSize: () => cosmeticFilter.cacheSize,
     cosmeticCss: hostname => cosmeticFilter.cssFor(hostname),
     categoryFor(request) {
       if (!this.shouldBlock(request)) return null;
@@ -203,9 +278,8 @@ export function createBlocker({ hosts = new Set(), exceptions = new Set(), cosme
       if (!/^(https?|wss?):$/u.test(request.protocol) || !/^https?:$/u.test(page.protocol)) return false;
       const host = request.hostname.toLowerCase();
       if (siteOf(host) === siteOf(page.hostname)) return false;
-      const candidates = suffixes(host);
-      if (candidates.some(candidate => exceptions.has(candidate))) return false;
-      return candidates.some(candidate => hosts.has(candidate));
+      // An unknown type has no bit, so only rules for every type can touch it.
+      return listed(suffixes(host), TYPE_BITS[resourceType] ?? 0);
     }
   };
 }
@@ -221,16 +295,16 @@ export function createFilterListStore({ directory, fetchImpl = fetch, now = Date
 
   return {
     async load() {
-      const combined = { hosts: new Set(), exceptions: new Set(), cosmetic: emptyCosmetic(), trackerHosts: new Set(), popups: { blocks: [], allows: [] } };
+      const combined = { hosts: new Set(), exceptions: new Set(), hostTypes: new Map(), exceptionTypes: new Map(), cosmetic: emptyCosmetic(), trackerHosts: new Set(), popups: { blocks: [], allows: [] } };
       let found = 0;
       for (const list of lists) {
         try {
           const parsed = parseFilterList(await readFile(file(list.name), "utf8"));
           for (const host of parsed.hosts) {
-            combined.hosts.add(host);
+            addRule(combined.hosts, combined.hostTypes, host, parsed.hostTypes.get(host) ?? ALL_TYPES);
             if (TRACKER_LISTS.has(list.name)) combined.trackerHosts.add(host);
           }
-          for (const host of parsed.exceptions) combined.exceptions.add(host);
+          for (const host of parsed.exceptions) addRule(combined.exceptions, combined.exceptionTypes, host, parsed.exceptionTypes.get(host) ?? ALL_TYPES);
           mergeCosmetic(combined.cosmetic, parsed.cosmetic);
           combined.popups.blocks.push(...parsed.popups.blocks);
           combined.popups.allows.push(...parsed.popups.allows);

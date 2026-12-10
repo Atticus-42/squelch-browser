@@ -5,9 +5,11 @@ import { addToReadingList, clearRead, cleanReadingList, markRead, removeFromRead
 import { ctx } from "../app-context.mjs";
 
 async function update(change) {
-  const settings = await ctx.settingsStore.load();
-  const next = change(cleanReadingList(settings.readingList));
-  await ctx.settingsStore.save({ ...settings, readingList: next.list ?? next });
+  let next;
+  await ctx.settingsStore.update("readingList", saved => {
+    next = change(cleanReadingList(saved));
+    return next.list ?? next;
+  });
   return next;
 }
 

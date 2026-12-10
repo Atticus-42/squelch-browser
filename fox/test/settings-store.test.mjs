@@ -121,3 +121,104 @@ test("settings writes stay atomic: no temporary files are left behind", async t 
   assert.deepEqual((await names(directory)).filter(name => name.endsWith(".tmp")), []);
   assert.equal(JSON.parse(await readFile(path, "utf8")).count, 4);
 });
+
+// The atomic API: callers change only their own keys, inside the store's write queue, so two changes
+// made at the same time can never undo each other (the old "load, spread, save" pattern could).
+test("concurrent update() calls on different keys and on the same key lose nothing", async t => {
+  const { path } = await profile(t);
+  const store = createSettingsStore({ filePath: path });
+  await store.load();
+  await Promise.all([
+    store.update("bookmarks", (prev = []) => [...prev, { id: "a" }]),
+    store.update("mutedSites", (prev = []) => [...prev, "x.example"]),
+    store.update("bookmarks", (prev = []) => [...prev, { id: "b" }]),
+    store.patch({ theme: "dark" }),
+    store.update("mutedSites", (prev = []) => [...prev, "y.example"]),
+    ...Array.from({ length: 10 }, () => store.update("count", (prev = 0) => prev + 1))
+  ]);
+  const saved = JSON.parse(await readFile(path, "utf8"));
+  assert.deepEqual(saved.bookmarks, [{ id: "a" }, { id: "b" }]);
+  assert.deepEqual(saved.mutedSites, ["x.example", "y.example"]);
+  assert.equal(saved.theme, "dark");
+  assert.equal(saved.count, 10);
+  assert.deepEqual(await store.load(), { ...base, bookmarks: [{ id: "a" }, { id: "b" }], mutedSites: ["x.example", "y.example"], theme: "dark", count: 10 });
+});
+
+test("patch() merges only the keys it is given", async t => {
+  const { path } = await profile(t);
+  const store = createSettingsStore({ filePath: path });
+  await store.save({ ...base, theme: "dark", ui: { a: true } });
+  const result = await store.patch({ ui: { b: true } });
+  assert.deepEqual(result, { ...base, theme: "dark", ui: { b: true } });
+  assert.deepEqual(await createSettingsStore({ filePath: path }).load(), { ...base, theme: "dark", ui: { b: true } });
+  await assert.rejects(store.patch(null), TypeError);
+  await assert.rejects(store.patch([1]), TypeError);
+  await assert.rejects(store.update("", () => 1), TypeError);
+  await assert.rejects(store.update("x", "not a function"), TypeError);
+});
+
+test("update() can remove a key by returning undefined, and a throwing updater writes nothing", async t => {
+  const { path } = await profile(t);
+  const store = createSettingsStore({ filePath: path });
+  await store.patch({ theme: "dark", count: 1 });
+  await store.update("theme", () => undefined);
+  await assert.rejects(store.update("count", () => { throw new Error("nope"); }), /nope/u);
+  assert.deepEqual(await createSettingsStore({ filePath: path }).load(), { ...base, count: 1 });
+  // The queue keeps working after a failure.
+  await store.update("count", prev => prev + 1);
+  assert.equal(store.get().count, 2);
+});
+
+test("subscribe() hears each change with the keys that changed", async t => {
+  const { path } = await profile(t);
+  const store = createSettingsStore({ filePath: path });
+  await store.patch({ theme: "dark", ui: { a: 1 } });
+  const heard = [];
+  const stop = store.subscribe((next, prev, changedKeys) => heard.push({ next, prev, changedKeys }));
+  await store.patch({ theme: "dark", ui: { a: 2 }, fresh: true });
+  await store.update("theme", () => undefined);
+  await store.save({ ...base, ui: { a: 2 }, fresh: true });
+  assert.equal(heard.length, 2, "a write that changes nothing is not announced");
+  assert.deepEqual(heard[0].changedKeys.sort(), ["fresh", "ui"]);
+  assert.equal(heard[0].prev.ui.a, 1);
+  assert.equal(heard[0].next.ui.a, 2);
+  assert.deepEqual(heard[1].changedKeys, ["theme"]);
+  assert.ok(Object.isFrozen(heard[1].next) && Object.isFrozen(heard[1].prev));
+  // A listener that throws never breaks the write or the other listeners.
+  store.subscribe(() => { throw new Error("listener bug"); });
+  const errors = [];
+  t.mock.method(console, "error", (...args) => errors.push(args));
+  await store.patch({ theme: "light" });
+  assert.equal(heard.length, 3);
+  assert.equal(errors.length, 1);
+  stop();
+  await store.patch({ theme: "blue" });
+  assert.equal(heard.length, 3, "unsubscribed");
+});
+
+test("get() returns a frozen snapshot once settings are loaded", async t => {
+  const { path } = await profile(t);
+  await writeFile(path, JSON.stringify({ ...base, ui: { list: [1] } }));
+  const store = createSettingsStore({ filePath: path });
+  assert.throws(() => store.get(), /not loaded/u);
+  await store.load();
+  const snapshot = store.get();
+  assert.deepEqual(snapshot, { ...base, ui: { list: [1] } });
+  assert.ok(Object.isFrozen(snapshot) && Object.isFrozen(snapshot.ui) && Object.isFrozen(snapshot.ui.list));
+  assert.throws(() => { snapshot.ui.list.push(2); }, TypeError);
+  assert.equal(store.get(), snapshot, "the same object until something changes");
+  await store.patch({ theme: "dark" });
+  assert.equal(store.get().theme, "dark");
+  assert.equal(snapshot.theme, undefined, "older snapshots never change");
+});
+
+test("patch() and update() keep the damage-recovery behaviour", async t => {
+  const { directory, path } = await profile(t);
+  await writeFile(path, "{broken");
+  const store = createSettingsStore({ filePath: path, now: () => Date.UTC(2026, 11, 9, 10, 15, 30) });
+  await store.patch({ theme: "dark" });
+  assert.equal(JSON.parse(await readFile(path, "utf8")).theme, "dark");
+  assert.equal(await readFile(join(directory, "settings.json.corrupt-20261209T101530"), "utf8"), "{broken");
+  assert.equal(store.takeRecovery().restoredFromBackup, false);
+});
+

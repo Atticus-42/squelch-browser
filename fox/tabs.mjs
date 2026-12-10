@@ -89,17 +89,28 @@ export function createTabManager({ createWebContentsView, attachPageView, onStat
     if (tab.groupId && groups.get(tab.groupId)?.collapsed) groups.get(tab.groupId).collapsed = false;
     workspace = tab.workspaceId;
     lastActive.set(workspace, id);
-    // A tab whose page is gone gets a fresh one and loads its address again.
-    if (!liveContents(tab)) {
-      buildView(tab);
-      if (tab.url && !tab.sleeping) tab.pending = true;
-    }
+    prepareView(tab);
     attachPageView(tab.view);
     tab.view.webContents.focus?.();
+    resumeTab(tab);
+    publish();
+    return true;
+  }
+
+  // Restored (lazy) and sleeping tabs have no view at all, so they cost no memory until shown.
+  // A tab whose page is gone (lost process) also gets a fresh view here and loads its address again.
+  function prepareView(tab) {
+    if (liveContents(tab)) return;
+    buildView(tab, { quietAutoplay: Boolean(tab.sleeping) });
+    if (tab.url && !tab.sleeping) tab.pending = true;
+  }
+
+  // Starts what a freshly built view is for: load the address, or bring back the slept history.
+  function resumeTab(tab) {
     if (tab.pending) {
       // A restored tab loads the first time it is shown.
       tab.pending = false;
-      navigate(id, tab.url);
+      navigate(tab.id, tab.url);
     } else if (tab.sleeping) {
       // Wake a sleeping tab: its history, scroll position, and form contents come back.
       const { entries, index, snapshot } = tab.sleeping;
@@ -109,8 +120,25 @@ export function createTabManager({ createWebContentsView, attachPageView, onStat
         .then(() => { if (snapshot) restoreSnapshot(contents, snapshot); })
         .catch(() => {});
     }
+  }
+
+  // Gives a view-less tab a live page without showing it (split view needs both sides alive).
+  function wakeTab(id) {
+    const tab = tabs.get(id);
+    if (!tab) return false;
+    if (liveContents(tab)) return true;
+    prepareView(tab);
+    resumeTab(tab);
     publish();
     return true;
+  }
+
+  // For callers that load something themselves: make sure there is a page, and drop the restore state.
+  function ensureLive(tab) {
+    if (!liveContents(tab)) buildView(tab);
+    tab.pending = false;
+    tab.sleeping = null;
+    return tab.view.webContents;
   }
 
   function cycleTab(direction) {
@@ -154,7 +182,7 @@ export function createTabManager({ createWebContentsView, attachPageView, onStat
     if (!tab || !url) return false;
     tab.url = url.href;
     try {
-      void Promise.resolve(tab.view.webContents.loadURL(url.href)).catch(() => {});
+      void Promise.resolve(ensureLive(tab).loadURL(url.href)).catch(() => {});
     } catch {
       return false;
     }
@@ -166,7 +194,7 @@ export function createTabManager({ createWebContentsView, attachPageView, onStat
     const tab = tabs.get(id);
     if (!tab) return null;
     tab.zoom = nextZoom(tab.zoom, direction, defaultZoom());
-    tab.view.webContents.setZoomFactor?.(tab.zoom);
+    liveContents(tab)?.setZoomFactor?.(tab.zoom);
     publish();
     return tab.zoom;
   }
@@ -290,20 +318,21 @@ export function createTabManager({ createWebContentsView, attachPageView, onStat
     return view;
   }
 
-  // Frees a background tab's memory: its page process is replaced by an empty view, and the
-  // saved navigation history (with scroll position and form contents) is restored on return.
+  // Frees a background tab's memory: its page is closed and the tab keeps no view, only the saved
+  // navigation history (with scroll position and form contents), which comes back on return.
   function sleepTab(id, { snapshot = null } = {}) {
     const tab = tabs.get(id);
     if (!tab || id === activeTabId || tab.sleeping || tab.pending || !tab.url || !liveContents(tab)) return false;
-    const history = tab.view.webContents.navigationHistory;
+    const contents = liveContents(tab);
+    const history = contents.navigationHistory;
     const entries = history?.getAllEntries?.() ?? [];
     if (!entries.length) return false;
     const index = history.getActiveIndex?.() ?? entries.length - 1;
-    const old = tab.view;
-    buildView(tab, { quietAutoplay: true });
-    old.webContents.close?.();
+    tab.view = null;
+    contents.close?.();
     tab.sleeping = { entries, index, snapshot };
     tab.loading = false;
+    tab.audible = false;
     publish();
     return true;
   }
@@ -332,8 +361,8 @@ export function createTabManager({ createWebContentsView, attachPageView, onStat
       const openerGroup = tabs.get(openerId)?.groupId;
       if (openerGroup && groups.has(openerGroup) && !tab.pinned) tab.groupId = openerGroup;
     }
-    const contents = buildView(tab, { existingView }).webContents;
     if (existingView) {
+      const contents = buildView(tab, { existingView }).webContents;
       tab.url = normalizeNavigationUrl(contents.getURL?.() || url)?.href ?? "";
       tab.title = String(contents.getTitle?.() || title || tab.url).slice(0, 160);
       if (!background || !activeTabId) activateTab(id);
@@ -345,6 +374,7 @@ export function createTabManager({ createWebContentsView, attachPageView, onStat
       const index = Math.min(Math.max(Number(history.index) || 0, 0), entries.length - 1);
       tab.url = normalizeNavigationUrl(entries[index].url).href;
       tab.title = String(title || entries[index].title || tab.url).slice(0, 160);
+      // No view yet: it is built when the tab is first shown.
       tab.sleeping = { entries, index, snapshot: null };
       if (!background || (!lazy && !activeTabId)) activateTab(id);
       else publish();
@@ -359,7 +389,11 @@ export function createTabManager({ createWebContentsView, attachPageView, onStat
       return id;
     }
     if (!background || !activeTabId) activateTab(id);
-    else publish();
+    else {
+      buildView(tab);
+      publish();
+    }
+    const contents = tab.view.webContents;
     if (viewSourceOf) {
       tab.url = viewSourceOf;
       tab.viewSourceOf = viewSourceOf;
@@ -387,7 +421,7 @@ export function createTabManager({ createWebContentsView, attachPageView, onStat
       closed.push({ url: tab.url, title: tab.title ?? "", closedAt: now() });
       if (closed.length > MAX_CLOSED) closed.shift();
     }
-    tab.view.webContents.close?.();
+    tab.view?.webContents?.close?.();
     if (activeTabId === id) {
       // Like Chrome: go to the tab on the right, or the left one when closing the last tab.
       const next = siblings[Math.min(index, siblings.length - 1)] ?? null;
@@ -545,7 +579,7 @@ export function createTabManager({ createWebContentsView, attachPageView, onStat
     const tab = tabs.get(id);
     if (!tab) return false;
     tab.muted = Boolean(muted);
-    tab.view.webContents.setAudioMuted?.(tab.muted);
+    liveContents(tab)?.setAudioMuted?.(tab.muted);
     publish();
     return true;
   }
@@ -614,6 +648,7 @@ export function createTabManager({ createWebContentsView, attachPageView, onStat
     closeTab,
     zoomTab,
     sleepTab,
+    wakeTab,
     moveTab,
     pinTab,
     setAutoRefresh,
@@ -633,7 +668,7 @@ export function createTabManager({ createWebContentsView, attachPageView, onStat
       const tab = tabs.get(id);
       const page = tab ? newTabPage(tab.workspaceId) : null;
       if (!tab || !page) return false;
-      void Promise.resolve(tab.view.webContents.loadURL?.(page)).catch(() => {});
+      void Promise.resolve(ensureLive(tab).loadURL?.(page)).catch(() => {});
       return true;
     },
     getState: state,
@@ -648,7 +683,7 @@ export function createTabManager({ createWebContentsView, attachPageView, onStat
         return entries.length ? { entries, index: history.getActiveIndex?.() ?? entries.length - 1 } : null;
       } catch { return null; }
     },
-    getTabIdForWebContents: contents => [...tabs.values()].find(tab => tab.view.webContents === contents)?.id ?? null,
+    getTabIdForWebContents: contents => [...tabs.values()].find(tab => tab.view?.webContents === contents)?.id ?? null,
     // Only tabs whose page is alive: a lost page has nothing to act on (it comes back when shown).
     getTabViews: () => order.filter(id => liveContents(tabs.get(id))).map(id => ({ id, view: tabs.get(id).view })),
     getActiveView: () => tabs.get(activeTabId)?.view ?? null

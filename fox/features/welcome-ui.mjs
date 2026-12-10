@@ -57,8 +57,9 @@ export function registerWelcome() {
   });
   handle("state", welcomeState);
   handle("apply", async input => {
-    const settings = await ctx.settingsStore.load();
-    await ctx.settingsStore.save(welcomePatch(settings, input));
+    // Each key the welcome choices touch is changed against its latest saved value; an invalid
+    // choice throws in the first update, before anything is written.
+    for (const key of ["appearance", "ui", "search"]) await ctx.settingsStore.update(key, saved => welcomePatch({ [key]: saved }, input)[key]);
     if (input.theme || input.accent) await applyAppearance();
     if (input.privacy) {
       await ctx.refreshBlockerSettings();

@@ -41,11 +41,16 @@ function channelFromHref(href) {
   }
 }
 
-if (typeof module !== "undefined") module.exports = { clampGain, stepVolume, screenshotName, channelFromHref, MAX_BOOST };
+// Only YouTube pages need the config round trip; every other site skips the synchronous IPC entirely.
+function isYouTubeHost(hostname) {
+  return /(^|\.)(youtube\.com|youtube-nocookie\.com)$/iu.test(String(hostname ?? ""));
+}
+
+if (typeof module !== "undefined") module.exports = { isYouTubeHost, clampGain, stepVolume, screenshotName, channelFromHref, MAX_BOOST };
 
 const electron = typeof require === "function" ? require("electron") : {};
 const { ipcRenderer, webFrame } = electron;
-const inPage = typeof window !== "undefined" && typeof ipcRenderer?.invoke === "function" && /^https?:$/u.test(location.protocol) && window === window.top;
+const inPage = typeof window !== "undefined" && typeof ipcRenderer?.invoke === "function" && /^https?:$/u.test(location.protocol) && window === window.top && isYouTubeHost(location.hostname);
 
 if (inPage) {
   let flag = null;

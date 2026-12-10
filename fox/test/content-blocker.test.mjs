@@ -54,6 +54,71 @@ test("blocks only third-party requests to listed hosts, never pages or exception
   assert.equal(blocker.shouldBlock({ url: "not a url", pageUrl: page, resourceType: "script" }), false);
 });
 
+const PAGE = "https://news.site/article";
+const blockedBy = (text, url, resourceType) => createBlocker(parseFilterList(text)).shouldBlock({ url, pageUrl: PAGE, resourceType });
+
+test("a $ping-only rule blocks pings but not scripts from that host", () => {
+  const list = "||cdn.example.com^$ping";
+  assert.equal(blockedBy(list, "https://cdn.example.com/b", "ping"), true);
+  assert.equal(blockedBy(list, "https://cdn.example.com/a.js", "script"), false);
+  assert.equal(blockedBy(list, "https://cdn.example.com/a.png", "image"), false);
+});
+
+test("an $image exception only unblocks images, not scripts", () => {
+  const list = "||ads.example.com^\n@@||ads.example.com^$image";
+  assert.equal(blockedBy(list, "https://ads.example.com/p.gif", "image"), false);
+  assert.equal(blockedBy(list, "https://ads.example.com/a.js", "script"), true);
+});
+
+test("negated types mean every type except those", () => {
+  const list = "||ads.example.com^$~script";
+  assert.equal(blockedBy(list, "https://ads.example.com/a.js", "script"), false);
+  assert.equal(blockedBy(list, "https://ads.example.com/p.gif", "image"), true);
+  assert.equal(blockedBy(list, "https://ads.example.com/x", "xhr"), true);
+  const exception = "||ads.example.com^\n@@||ads.example.com^$~script";
+  assert.equal(blockedBy(exception, "https://ads.example.com/p.gif", "image"), false, "exception covers all but scripts");
+  assert.equal(blockedBy(exception, "https://ads.example.com/a.js", "script"), true);
+  assert.equal(blockedBy("||a.example.com^$image,~image", "https://a.example.com/p.gif", "image"), false, "empty mask never matches");
+});
+
+test("a plain rule still blocks every type, and rules for one host combine", () => {
+  const list = "||plain.example.com^\n||mixed.example.com^$script\n||mixed.example.com^$image";
+  for (const type of ["script", "image", "xhr", "ping", "subFrame", "webSocket", "other"]) {
+    assert.equal(blockedBy(list, "https://plain.example.com/x", type), true, type);
+  }
+  assert.equal(blockedBy(list, "https://mixed.example.com/x", "script"), true);
+  assert.equal(blockedBy(list, "https://mixed.example.com/x", "image"), true);
+  assert.equal(blockedBy(list, "https://mixed.example.com/x", "xhr"), false);
+  assert.equal(blockedBy("||h.example.com^$script\n||h.example.com^", "https://h.example.com/x", "xhr"), true, "an all-types rule wins the merge");
+});
+
+test("type-limited rules and exceptions apply to parent domains too", () => {
+  const list = "||example.com^$script\n@@||ok.example.com^$script";
+  assert.equal(blockedBy(list, "https://deep.sub.example.com/a.js", "script"), true);
+  assert.equal(blockedBy(list, "https://deep.sub.example.com/p.gif", "image"), false);
+  assert.equal(blockedBy(list, "https://x.ok.example.com/a.js", "script"), false);
+});
+
+test("cosmetic CSS for a site with exceptions is cached per hostname and cleared on reload", () => {
+  const text = "##.ad\n##.promo\nshop.example##.sponsored\nshop.example#@#.promo\n";
+  const blocker = createBlocker(parseFilterList(text));
+  assert.equal(blocker.cosmeticCacheSize(), 0);
+  const first = blocker.cosmeticCss("www.shop.example");
+  assert.equal(first, ".ad{display:none!important}\n.sponsored{display:none!important}");
+  assert.equal(blocker.cosmeticCacheSize(), 1);
+  assert.equal(blocker.cosmeticCss("www.shop.example"), first);
+  assert.equal(blocker.cosmeticCacheSize(), 1, "second visit reuses the cached string");
+  blocker.cosmeticCss("other.example");
+  assert.equal(blocker.cosmeticCacheSize(), 1, "sites without exceptions are not cached");
+  assert.equal(createBlocker(parseFilterList(text)).cosmeticCacheSize(), 0, "a reload builds a fresh blocker with an empty cache");
+});
+
+test("the cosmetic cache keeps at most 32 hostnames", () => {
+  const blocker = createBlocker(parseFilterList("##.a\n##.b\nx.example#@#.b\n"));
+  for (let index = 0; index < 40; index++) blocker.cosmeticCss(`x.example`.replace("x", `h${index}.x`));
+  assert.equal(blocker.cosmeticCacheSize(), 32);
+});
+
 test("downloads lists, rejects non-list responses, and loads from the cache", async t => {
   const directory = await mkdtemp(join(tmpdir(), "fox-lists-"));
   t.after(() => rm(directory, { recursive: true, force: true }));

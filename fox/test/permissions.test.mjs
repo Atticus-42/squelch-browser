@@ -23,6 +23,26 @@ test("unremembered Allow is reused only for granted keys in the same tab and nev
   assert.deepEqual(saves, []);
 });
 
+test("a notification request with no click behind it is refused quietly, unless the site is already allowed", async () => {
+  const manager = createPermissionManager({ decisions: { "https://friend.example": { notifications: "allow" } } });
+  const spam = { contentsId: 1, url: "https://stream.example/watch", permission: "notifications", details: {}, gesture: false };
+  assert.equal(await manager.request(spam), false);
+  assert.equal(manager.pending().length, 0, "no prompt is shown");
+  assert.deepEqual(manager.decisions()["https://stream.example"], undefined, "and nothing is remembered");
+  assert.equal(await manager.request({ ...spam, url: "https://friend.example/" }), true, "an allowed site still gets its notifications");
+  // Only notifications need the click: other prompts behave as before.
+  manager.request({ ...spam, permission: "geolocation" });
+  assert.equal(manager.pending().length, 1);
+  manager.cancelFor(1);
+  // With a click (or when the caller can't tell), the user is asked.
+  const asked = manager.request({ ...spam, gesture: true });
+  assert.equal(manager.pending()[0]?.keys[0], "notifications");
+  manager.cancelFor(1);
+  assert.equal(await asked, false);
+  manager.request({ ...spam, gesture: undefined });
+  assert.equal(manager.pending().length, 1);
+});
+
 test("classifies requests into allow, ask, and deny", () => {
   assert.deepEqual(classifyRequest("fullscreen"), { action: "allow", keys: [] });
   assert.deepEqual(classifyRequest("media", { mediaTypes: ["video", "audio"] }), { action: "ask", keys: ["camera", "microphone"] });

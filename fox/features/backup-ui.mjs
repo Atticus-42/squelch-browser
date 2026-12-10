@@ -65,19 +65,23 @@ async function applyBackup({ token, parts }) {
   const result = {};
   if (wanted.has("settings") && backup.settings) {
     const restored = pickSettings(backup.settings);
-    const current = await ctx.settingsStore.load();
-    const merged = mergeBookmarks(current.bookmarks ?? [], Array.isArray(restored.bookmarks) ? restored.bookmarks : [], { folder: "Restored bookmarks" });
-    const workspaces = [...ctx.workspacesOf(current)];
-    for (const workspace of Array.isArray(restored.workspaces) ? restored.workspaces : []) {
-      if (/^[a-z0-9-]{1,40}$/u.test(workspace?.id ?? "") && !workspaces.some(item => item.id === workspace.id)) workspaces.push({ id: workspace.id, name: String(workspace.name ?? "").slice(0, 40) });
-    }
-    const { sitePermissions, ...rest } = restored;
-    await ctx.settingsStore.save({ ...current, ...rest, bookmarks: merged.bookmarks, workspaces });
+    const { sitePermissions, bookmarks, workspaces, ...rest } = restored;
+    // Plain values replace the current ones; bookmarks and workspaces are merged into the latest
+    // saved lists inside the settings write queue, so nothing saved meanwhile is lost.
+    await ctx.settingsStore.patch(rest);
+    let merged;
+    await ctx.settingsStore.update("bookmarks", saved =>
+      (merged = mergeBookmarks(saved ?? [], Array.isArray(bookmarks) ? bookmarks : [], { folder: "Restored bookmarks" })).bookmarks);
+    await ctx.settingsStore.update("workspaces", saved => {
+      const list = [...ctx.workspacesOf({ workspaces: saved })];
+      for (const workspace of Array.isArray(workspaces) ? workspaces : []) {
+        if (/^[a-z0-9-]{1,40}$/u.test(workspace?.id ?? "") && !list.some(item => item.id === workspace.id)) list.push({ id: workspace.id, name: String(workspace.name ?? "").slice(0, 40) });
+      }
+      return list;
+    });
     // Site permissions live in the permission manager, which saves them itself.
     ctx.permissionManager.merge(sitePermissions);
-    const reloaded = await ctx.settingsStore.load();
-    ctx.restoreSessionPref = ctx.uiPrefs(reloaded).restoreSession;
-    ctx.defaultZoom = reloaded.defaultZoom;
+    // The session and zoom preferences follow from the settings subscription in main.mjs.
     result.bookmarks = merged.added;
   }
   if (wanted.has("passwords") && Array.isArray(backup.passwords)) {

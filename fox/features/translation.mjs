@@ -30,9 +30,8 @@ export function translationPrefs(settings) {
 }
 
 async function saveTranslationPrefs(change) {
-  const settings = await ctx.settingsStore.load();
-  const prefs = change(translationPrefs(settings));
-  await ctx.settingsStore.save({ ...settings, translation: prefs });
+  let prefs;
+  await ctx.settingsStore.update("translation", translation => (prefs = change(translationPrefs({ translation }))));
   return prefs;
 }
 

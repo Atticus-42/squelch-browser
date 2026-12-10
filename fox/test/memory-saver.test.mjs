@@ -61,11 +61,12 @@ test("a sleeping tab gets a fresh view and wakes with its saved history", () => 
   assert.equal(tabs.sleepTab(front), false, "the active tab never sleeps");
   assert.equal(tabs.sleepTab(background), true);
   assert.equal(views[0].closed, true, "old page process closed");
-  assert.equal(views[2].options.webPreferences.autoplayPolicy, "document-user-activation-required");
+  assert.equal(views.length, 2, "a sleeping tab keeps no view");
   assert.equal(tabs.getState().tabs[0].sleeping, true);
   assert.equal(tabs.sleepTab(background), false, "already asleep");
 
   tabs.activateTab(background);
+  assert.equal(views[2].options.webPreferences.autoplayPolicy, "document-user-activation-required", "woken tabs do not autoplay");
   assert.equal(views[2].restored.index, 1);
   assert.equal(views[2].restored.entries[1].pageState, "c2Nyb2xs");
   assert.equal(tabs.getState().tabs[0].sleeping, false);

@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createTabManager, nearestZoom } from "../tabs.mjs";
+import { sessionFromState } from "../session-store.mjs";
 
 function fixture() {
   const attached = [];
@@ -462,18 +463,45 @@ test("a tab whose page is gone never breaks the tab list, and gets a fresh page 
   assert.equal(fresh.webContents.url, "https://lost.example/");
 });
 
+// A manager whose pages record history restores and closes, so view-less tabs can be checked.
+function historyFixture() {
+  const log = { built: 0, closed: 0, restored: [], loaded: [] };
+  let live = [];
+  const tabs = createTabManager({
+    attachPageView() {},
+    createWebContentsView: () => {
+      log.built++;
+      const contents = {
+        on() {}, setWindowOpenHandler() {}, focus() {}, setZoomFactor() {}, setAudioMuted() {}, isDestroyed: () => contents.gone,
+        loadURL(url) { log.loaded.push(url); }, close() { log.closed++; contents.gone = true; },
+        navigationHistory: {
+          restore(value) { log.restored.push(value); },
+          getAllEntries: () => contents.entries ?? [{ url: "https://live.example/", title: "Live" }],
+          getActiveIndex: () => 0, canGoBack: () => false, canGoForward: () => false
+        }
+      };
+      const view = { webContents: contents, setBounds() {} };
+      live.push(view);
+      return view;
+    },
+    onState() {}
+  });
+  return { tabs, log };
+}
+
 test("session history survives a lazy restore and another save before activation", () => {
-  const { tabs } = fixture();
+  const { tabs, log } = historyFixture();
   const history = { entries: [{ url: "https://a.example/", title: "A" }, { url: "https://b.example/", title: "B" }], index: 1 };
+  const first = tabs.createTab("https://first.example/");
   const id = tabs.createTab("https://b.example/", { lazy: true, background: true, history });
-  assert.equal(tabs.getActiveView(), null);
+  assert.equal(tabs.getActiveView()?.webContents.navigationHistory != null, true);
+  assert.equal(tabs.getState().activeTabId, first);
   assert.deepEqual(tabs.getSessionHistory(id), history);
-  let restored;
-  const view = tabs.getTabViews().find(tab => tab.id === id).view;
-  view.webContents.navigationHistory = { restore(value) { restored = value; }, getAllEntries: () => history.entries, getActiveIndex: () => 1 };
+  assert.equal(log.built, 1, "the lazy tab has no view yet");
   tabs.activateTab(id);
-  assert.deepEqual(restored, history);
-  assert.deepEqual(tabs.getSessionHistory(id), history);
+  assert.equal(log.built, 2);
+  assert.deepEqual(log.restored, [history]);
+  assert.deepEqual(tabs.getSessionHistory(id), { entries: [{ url: "https://live.example/", title: "Live" }], index: 0 });
   const privateId = tabs.createTab("https://secret.example/", { workspaceId: "private", history });
   assert.equal(tabs.getSessionHistory(privateId), null);
 });
@@ -535,4 +563,76 @@ test("view-source tabs keep showing the address they are the source of", () => {
   const view = views.at(-1);
   view.handlers.get("did-navigate")({}, "view-source:https://a.example/page");
   assert.equal(tabs.getState().tabs.at(-1).url, "https://a.example/page");
+});
+
+test("lazy restored tabs hold no view until activated, yet still list their address", () => {
+  const { tabs, log } = historyFixture();
+  tabs.createTab("https://one.example/");
+  const lazy = tabs.createTab("https://two.example/page", { lazy: true, background: true, title: "Two" });
+  assert.equal(log.built, 1);
+  assert.deepEqual(tabs.getTabViews().map(item => item.id).includes(lazy), false);
+  const listed = tabs.getState().tabs.find(tab => tab.id === lazy);
+  assert.deepEqual([listed.url, listed.title, listed.pending, listed.canGoBack], ["https://two.example/page", "Two", true, false]);
+  // Nothing that touches a view may throw on a view-less tab.
+  assert.equal(tabs.zoomTab(lazy, 1) > 1, true);
+  assert.equal(tabs.muteTab(lazy, true), true);
+  assert.equal(tabs.reload(lazy), false);
+  assert.equal(tabs.getTabIdForWebContents({}), null);
+  assert.equal(log.built, 1);
+  tabs.activateTab(lazy);
+  assert.equal(log.built, 2);
+  assert.deepEqual(log.loaded.at(-1), "https://two.example/page");
+  assert.equal(tabs.getState().tabs.find(tab => tab.id === lazy).pending, false);
+});
+
+test("closing a view-less tab works and remembers its address", () => {
+  const { tabs } = historyFixture();
+  tabs.createTab("https://one.example/");
+  const lazy = tabs.createTab("https://two.example/", { lazy: true, background: true });
+  assert.equal(tabs.closeTab(lazy), true);
+  assert.equal(tabs.listClosedTabs()[0].url, "https://two.example/");
+});
+
+test("a sleeping tab drops its view, keeps its history for the session, and wakes with it restored", () => {
+  const { tabs, log } = historyFixture();
+  const a = tabs.createTab("https://a.example/");
+  const b = tabs.createTab("https://b.example/");
+  const entries = [{ url: "https://a.example/old", title: "Old" }, { url: "https://a.example/", title: "A" }];
+  tabs.getTabViews().find(item => item.id === a).view.webContents.entries = entries;
+  assert.equal(tabs.sleepTab(a, { snapshot: null }), true);
+  assert.equal(log.closed, 1);
+  assert.equal(tabs.getTabViews().some(item => item.id === a), false);
+  assert.equal(tabs.getState().tabs.find(tab => tab.id === a).sleeping, true);
+  assert.equal(log.built, 2, "no replacement view is built");
+  assert.deepEqual(tabs.getSessionHistory(a), { entries, index: 0 });
+  assert.equal(tabs.getState().activeTabId, b);
+  tabs.activateTab(a);
+  assert.equal(log.built, 3);
+  assert.deepEqual(log.restored, [{ entries, index: 0 }]);
+  assert.equal(tabs.getState().tabs.find(tab => tab.id === a).sleeping, false);
+});
+
+test("wakeTab gives a view-less tab a page without activating it", () => {
+  const { tabs, log } = historyFixture();
+  const first = tabs.createTab("https://one.example/");
+  const lazy = tabs.createTab("https://two.example/", { lazy: true, background: true });
+  assert.equal(tabs.wakeTab(lazy), true);
+  assert.equal(tabs.getTabViews().some(item => item.id === lazy), true);
+  assert.equal(tabs.getState().activeTabId, first);
+  assert.equal(log.loaded.at(-1), "https://two.example/");
+});
+
+test("view-less tabs are serialized into the saved session with their address and history", () => {
+  const { tabs } = historyFixture();
+  tabs.createTab("https://one.example/");
+  const lazy = tabs.createTab("https://two.example/", { lazy: true, background: true });
+  const history = { entries: [{ url: "https://s.example/x", title: "X" }, { url: "https://s.example/y", title: "Y" }], index: 1 };
+  const withHistory = tabs.createTab(undefined, { lazy: true, background: true, history });
+  const session = sessionFromState(tabs.getState(), null, id => tabs.getSessionHistory(id));
+  const byUrl = Object.fromEntries(session.tabs.map(tab => [tab.url, tab]));
+  assert.equal(Boolean(byUrl["https://two.example/"]), true);
+  assert.equal(Boolean(byUrl["https://s.example/y"]), true);
+  assert.equal(session.tabs.length, 3);
+  assert.equal(tabs.getTabViews().length, 1);
+  void lazy; void withHistory;
 });

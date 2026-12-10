@@ -217,7 +217,7 @@ function totpRing() {
 }
 async function loadTotp(id) {
   const result = await window.foxSettings.totpCode(id);
-  if (result?.ok && result.otp) totpCodes.set(id, { ...result.otp, at: Date.now() });
+  if (result?.ok && result.otp) { totpCodes.set(id, { ...result.otp, at: Date.now() }); syncTotpTimer(); }
   paintTotp();
 }
 function paintTotp() {
@@ -238,7 +238,12 @@ function paintTotp() {
     }
   }
 }
-setInterval(paintTotp, 1000);
+// The 1 s repaint only runs while some two-factor code is on screen.
+let totpTimer = null;
+function syncTotpTimer() {
+  if (totpCodes.size && !totpTimer) totpTimer = setInterval(paintTotp, 1000);
+  else if (!totpCodes.size && totpTimer) { clearInterval(totpTimer); totpTimer = null; }
+}
 
 function totpLine(entry) {
   const line = document.createElement("span");
@@ -253,6 +258,7 @@ function totpLine(entry) {
   }), credentialButton("Remove 2FA", async () => {
     if (!confirm(`Remove the two-factor secret for ${entry.username || "this login"} on ${entry.origin}? Make sure you can still sign in without it.`)) return;
     totpCodes.delete(entry.id);
+    syncTotpTimer();
     await window.foxSettings.updateCredential(entry.id, { totp: "" });
   }));
   if (!totpCodes.has(entry.id)) void loadTotp(entry.id);
@@ -577,16 +583,19 @@ document.querySelector("#focus-preferences").addEventListener("submit", async ev
   status.textContent = result?.ok ? "Focus settings saved." : result?.error ?? "Focus settings could not be saved.";
   if (result?.ok) { focusDirty = false; focusSites.value = result.focus.sites.join("\n"); }
 });
+// The 1 s refresh only runs while a session is counting down.
+let focusTimer = null;
 function renderFocusSettings(info) {
   if (!info) return;
   focusInfo = info;
+  const running = info.running && info.endAt > Date.now();
+  if (running && !focusTimer) focusTimer = setInterval(() => renderFocusSettings(focusInfo), 1000);
+  else if (!running && focusTimer) { clearInterval(focusTimer); focusTimer = null; }
   const left = Math.max(0, Math.ceil((info.endAt - Date.now()) / 60000));
   if (!focusDirty) { focusSites.value = info.sites.join("\n"); focusQuiet.checked = info.quietNotifications; }
   document.querySelector("#focus-summary").textContent = info.running && left > 0 ? (info.kind === "break" ? "Break" : "Focus session") + ": " + left + " min left" : "Ready for your next focus session. Use the timer in the toolbar to begin.";
   document.querySelector("#focus-totals").textContent = info.sessionsCompleted + " sessions completed | " + info.minutesThisWeek + " minutes focused this week";
 }
-
-setInterval(() => renderFocusSettings(focusInfo), 1000);
 
 async function render() {
   const state = await window.foxSettings.getState();
