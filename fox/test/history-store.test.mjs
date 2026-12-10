@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -107,4 +107,38 @@ test("sync merges are idempotent: the same entry twice doesn't add visits", asyn
   assert.deepEqual(after.times, merged.times);
   assert.equal(history.has("https://github.com/"), true);
   assert.equal(history.has("https://nope.example/"), false);
+});
+
+test("a failed save keeps the history dirty, logs once, and the next flush retries", async t => {
+  const filePath = await tempFile(t);
+  const logs = [];
+  // A directory sitting where the file should go makes the final rename fail with a non-retryable error.
+  await mkdir(filePath);
+  const history = createHistoryStore({ filePath, now: () => 1, setTimer: () => 1, clearTimer() {}, log: message => logs.push(message) });
+  history.record("https://example.com/", "Example");
+  assert.equal(history.flush(), false);
+  assert.equal(history.flush(), false, "still dirty after the failure");
+  assert.equal(logs.length, 1, "logged once, not on every retry");
+  await rm(filePath, { recursive: true });
+  assert.equal(history.flush(), true);
+  assert.equal(JSON.parse(await readFile(filePath, "utf8")).entries[0].url, "https://example.com/");
+  assert.equal(history.flush(), false, "clean after a successful write");
+  assert.deepEqual((await readdir(join(filePath, ".."))), ["history.json"], "no temp files left");
+});
+
+test("revision moves only when the saved history really changes", async t => {
+  const history = store(await tempFile(t));
+  const start = history.revision();
+  assert.equal(history.record("javascript:alert(1)"), false);
+  assert.equal(history.revision(), start);
+  history.record("https://example.com/", "Example");
+  const afterRecord = history.revision();
+  assert.notEqual(afterRecord, start);
+  assert.equal(history.setTitle("https://example.com/", "Example"), false);
+  assert.equal(history.revision(), afterRecord);
+  history.setTitle("https://example.com/", "Renamed");
+  assert.notEqual(history.revision(), afterRecord);
+  const beforeClear = history.revision();
+  history.clear();
+  assert.notEqual(history.revision(), beforeClear);
 });

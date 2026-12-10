@@ -51,3 +51,19 @@ test("a closed normal window is remembered whenever another window, even a Priva
   assert.equal(shouldRememberClosedWindow({ otherWindowsOpen: false, restoreSession: true }), false);
   assert.equal(shouldRememberClosedWindow({ otherWindowsOpen: false, restoreSession: false }), true);
 });
+
+test("saves atomically: no temp files remain and a stale partial file is replaced whole", async () => {
+  const { readdirSync, readFileSync, writeFileSync } = await import("node:fs");
+  const dir = mkdtempSync(join(tmpdir(), "squelch-closed-"));
+  try {
+    const filePath = join(dir, "recently-closed.json");
+    writeFileSync(filePath, '[{"kind":"tab","clos'); // what a killed raw write used to leave behind
+    const store = createRecentlyClosed({ filePath, now: () => 5 });
+    assert.equal(store.latest(), null, "a truncated file loads as empty");
+    store.add({ kind: "tab", url: "https://a.example/", title: "A" });
+    assert.deepEqual(readdirSync(dir), ["recently-closed.json"]);
+    assert.equal(JSON.parse(readFileSync(filePath, "utf8"))[0].url, "https://a.example/");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

@@ -45,6 +45,9 @@ function targetFor(arg, cwd, exists) {
 const PRIVATE_SWITCHES = new Set(["--private", "--incognito", "--inprivate"]);
 const switchesOf = argv => (Array.isArray(argv) ? argv.slice(1) : []).filter(item => typeof item === "string").map(item => item.trim().toLowerCase());
 export const wantsPrivateWindow = argv => switchesOf(argv).some(item => PRIVATE_SWITCHES.has(item));
+// `--quit` asks the running Squelch to close through its normal quit path (the installer sends it
+// instead of killing the process, so sessions and sync finish saving first).
+export const wantsQuit = argv => switchesOf(argv).includes("--quit");
 export const wantsNewWindow = argv => switchesOf(argv).includes("--new-window");
 // Which of Squelch's own windows a launch asks for: "downloads", "history", or null.
 export const wantsPage = argv => (switchesOf(argv).includes("--downloads") ? "downloads" : switchesOf(argv).includes("--history") ? "history" : null);

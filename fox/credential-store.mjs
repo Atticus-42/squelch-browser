@@ -29,6 +29,8 @@ export function createCredentialStore({ filePath, safeStorage, now = Date.now })
   let state = null;
   let inFlight = null;
   let recovery = null;
+  // Counts saved changes so callers can cache what they derive from the logins (password health).
+  let revision = 0;
 
   // A damaged file is set aside (kept, never deleted) and the store starts empty, so it can't
   // lock the password manager out for good. No .bak is kept: a deleted password must stay deleted.
@@ -48,6 +50,7 @@ export function createCredentialStore({ filePath, safeStorage, now = Date.now })
   async function persist(value) {
     await writeJsonAtomic({ filePath, text: JSON.stringify(value) });
     state = value;
+    revision++;
   }
 
   function mutate(change) {
@@ -77,6 +80,7 @@ export function createCredentialStore({ filePath, safeStorage, now = Date.now })
   const wantsTotp = totp => typeof totp === "string" && totp.trim() !== "";
 
   return {
+    revision: () => revision,
     // The one-time notice that a damaged passwords file was set aside, or null.
     takeRecovery() {
       const notice = recovery && { ...recovery, message: describeRecovery("passwords", recovery) };

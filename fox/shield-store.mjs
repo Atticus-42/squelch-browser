@@ -1,5 +1,5 @@
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { dirname } from "node:path";
+import { readFileSync } from "node:fs";
+import { atomicWriteJsonSync } from "./atomic-write.mjs";
 import { normalizeStatistics, recordStatistic, statisticsReport } from "./shield-stats.mjs";
 
 export function createShieldStore(filePath) {
@@ -13,9 +13,7 @@ export function createShieldStore(filePath) {
     timer = null;
     if (!dirty) return !failed;
     try {
-      mkdirSync(dirname(filePath), { recursive: true });
-      writeFileSync(`${filePath}.tmp`, JSON.stringify(state));
-      renameSync(`${filePath}.tmp`, filePath);
+      atomicWriteJsonSync(filePath, state);
       dirty = false;
       failed = false;
       return true;

@@ -5,7 +5,7 @@ import { shouldShowWelcome } from "./welcome.mjs";
 import { createStartupFailureHandler } from "./startup-failure.mjs";
 import { openWelcomeWindow, registerWelcome } from "./features/welcome-ui.mjs";
 import { registerDefaultBrowser } from "./features/default-browser-ui.mjs";
-import { openTargetsFromArgv, wantsNewWindow, wantsPage, wantsPrivateWindow } from "./open-args.mjs";
+import { openTargetsFromArgv, wantsNewWindow, wantsPage, wantsPrivateWindow, wantsQuit } from "./open-args.mjs";
 import { buildJumpList } from "./jump-list.mjs";
 import { frameFetcher } from "./frame-fetch.mjs";
 import { createSiteIcons, hostKey } from "./jump-icons.mjs";
@@ -118,6 +118,10 @@ if (process.platform === "win32") app.commandLine.appendSwitch("disable-features
 // arguments to the running copy and quits. Targets that arrive before startup finishes wait in the queue.
 const gotSingleInstanceLock = app.requestSingleInstanceLock();
 if (!gotSingleInstanceLock) app.exit(0);
+// `--quit` (sent by the installers before they replace files) asks the running copy to close
+// cleanly. When nothing is running there is nothing to close: exit before any window or session work.
+const quitOnly = gotSingleInstanceLock && wantsQuit(process.argv);
+if (quitOnly) app.exit(0);
 let startupDone = false;
 const queuedOpenTargets = [];
 // What kind of window the queued launch asked for (from the taskbar menu or a command line).
@@ -1051,7 +1055,7 @@ async function createBrowserWindow({ isPrivate = false, position = null } = {}) 
       if (win === currentWindow) extensionActiveTabChanged(win);
       autoPictureInPicture(win);
       void newTabPageUrl().then(url => { newTabUrl = url; });
-      void publishBrowserState();
+      scheduleTabStatePush();
     }
   });
   win.escTap = createEscapeTap();
@@ -2244,10 +2248,16 @@ function restoreTabs(session) {
   tabManager.activateTab(ids[session.activeIndex] ?? ids[0]);
 }
 
+// The page's address carries the recent sites, so it only needs rebuilding when history or the search
+// engine changed. Tab events used to rebuild it (sorting all of history) every time.
+let newTabPageCache = { key: null, url: null };
 async function newTabPageUrl() {
+  const key = `${historyStore?.revision?.() ?? "none"}|${searchSettings.engine.url}`;
+  if (historyStore?.revision && newTabPageCache.key === key) return newTabPageCache.url;
   const recent = historyStore?.recent(60) ?? [];
   const url = pathToFileURL(join(here, "ui", "newtab.html"));
   url.hash = encodeURIComponent(JSON.stringify({ recent, search: searchSettings.engine.url }));
+  newTabPageCache = { key, url: url.href };
   return url.href;
 }
 
@@ -2284,8 +2294,28 @@ function openSettingsWindow(section = null) {
   return true;
 }
 
-async function settingsState() {
-  const settings = await settingsStore.load();
+// Weak/reused flags need every password decrypted (DPAPI), so they are worked out once per change to
+// the saved logins (the store's revision) instead of every time the settings page is refreshed.
+let credentialHealthCache = { revision: null, byId: new Map() };
+async function credentialHealth() {
+  const revision = credentialStore.revision?.();
+  if (revision !== undefined && credentialHealthCache.revision === revision) return credentialHealthCache.byId;
+  try {
+    const byId = new Map(passwordHealth(await credentialStore.exportAll()).map(item => [item.id, item]));
+    // exportAll waits for pending writes, so the revision may have moved: key by the one before the
+    // read and the next call simply recomputes if it did.
+    credentialHealthCache = { revision: revision ?? null, byId };
+    return byId;
+  } catch {
+    return new Map(); // encryption unavailable: show no flags, and try again next time
+  }
+}
+
+// What the settings page was last sent, so an unchanged state isn't serialized across IPC again.
+let lastSettingsPush = "";
+
+async function settingsState(settings = null) {
+  settings ??= await settingsStore.load();
   return {
     sitePermissions: Object.entries(permissionManager?.decisions() ?? {}).flatMap(([origin, keys]) =>
       Object.entries(keys).map(([key, value]) => ({ origin, key, label: PERMISSION_LABELS[key] ?? key, value }))),
@@ -2321,9 +2351,7 @@ async function settingsState() {
     ui: uiPrefs(settings),
     credentials: await (async () => {
       const list = await credentialStore.list();
-      let health = [];
-      try { health = passwordHealth(await credentialStore.exportAll()); } catch { health = []; }
-      const byId = new Map(health.map(item => [item.id, item]));
+      const byId = await credentialHealth();
       return list.map(item => ({ ...item, weak: Boolean(byId.get(item.id)?.weak), reused: Boolean(byId.get(item.id)?.reused) }));
     })(),
     neverSaveLogins: settings.neverSaveLogins ?? [],
@@ -2341,12 +2369,12 @@ async function settingsState() {
   };
 }
 
-async function browserState(win = currentWindow) {
+async function browserState(win = currentWindow, saved = null) {
   if (!win) return { tabs: [], groups: [] };
   const state = win.tabManager.getState();
   const winSplit = win === currentWindow ? split : win.split;
   const winPanel = win === currentWindow ? activePanel : win.panel?.activePanel ?? null;
-  const saved = await settingsStore.load();
+  saved ??= await settingsStore.load();
   return {
     ...state,
     defaultZoom,
@@ -2455,16 +2483,31 @@ function refreshSettingsCaches(current) {
   defaultZoom = defaultZoomOf(current);
 }
 
-async function publishBrowserState() {
+// Tab events (loading, title, favicon, shield counts) arrive in bursts. They are folded into one push
+// a frame or two later, so the tab strip still feels live; everything else keeps the ~400 ms
+// scheduleStatePublish() debounce.
+let tabPublishTimer = null;
+function scheduleTabStatePush() {
+  if (tabPublishTimer) return;
+  tabPublishTimer = setTimeout(() => {
+    tabPublishTimer = null;
+    void publishBrowserState({ tabsOnly: true });
+  }, 24);
+}
+
+// tabsOnly: the push comes from tab activity alone, so the settings page has nothing new to show.
+async function publishBrowserState({ tabsOnly = false } = {}) {
   if (tabManager) void wipePrivateIfClosed();
   paintWindows();
+  // Read once per publish: every window below shares this copy.
+  let current = null;
   if (settingsStore) {
-    const current = await settingsStore.load();
+    current = await settingsStore.load();
     refreshBoosts(current);
     refreshSettingsCaches(current);
   }
   for (const win of [...browserWindows]) {
-    const state = await browserState(win);
+    const state = await browserState(win, current);
     if (win.closed || win.fox.uiView.webContents.isDestroyed()) continue;
     try {
       win.fox.uiView.webContents.send("fox:state", state);
@@ -2472,8 +2515,13 @@ async function publishBrowserState() {
       // The window closed while its state was being built.
     }
   }
-  if (settingsWindow && !settingsWindow.isDestroyed()) {
-    settingsWindow.webContents.send("fox:settings:state", await settingsState());
+  if (!tabsOnly && settingsWindow && !settingsWindow.isDestroyed()) {
+    const next = await settingsState(current);
+    const text = JSON.stringify(next);
+    if (text !== lastSettingsPush && !settingsWindow.isDestroyed()) {
+      lastSettingsPush = text;
+      settingsWindow.webContents.send("fox:settings:state", next);
+    }
   }
   if (bookmarksWindow && !bookmarksWindow.isDestroyed()) publishBookmarksSoon();
 }
@@ -2951,7 +2999,13 @@ function registerIpc() {
   });
   ipcMain.handle("fox:settings:set-ui-pref", (event, { name, value } = {}) =>
     event.sender === settingsWindow?.webContents ? setUiPref(name, value) : { ok: false });
-  ipcMain.handle("fox:settings:get-state", event => event.sender === settingsWindow?.webContents ? settingsState() : null);
+  ipcMain.handle("fox:settings:get-state", async event => {
+    if (event.sender !== settingsWindow?.webContents) return null;
+    // The page now holds this state, so the next push must compare against it, not an older one.
+    const state = await settingsState();
+    lastSettingsPush = JSON.stringify(state);
+    return state;
+  });
   const loginSetting = (channel, run) => ipcMain.handle(channel, async (event, input) => {
     if (event.sender !== settingsWindow?.webContents) return { ok: false, error: "Not permitted." };
     try {
@@ -3220,7 +3274,7 @@ Object.defineProperties(ctx, {
 // ctx-bindings:end
 
 app.whenReady().then(async () => {
-  if (!gotSingleInstanceLock) return;
+  if (!gotSingleInstanceLock || quitOnly) return;
   const profileDir = app.getPath("userData");
   const showWelcome = shouldShowWelcome(Object.fromEntries(["settings", "bookmarks", "history", "session"].map(name => [name, existsSync(join(profileDir, `${name}.json`))])));
   settingsStore = createSettingsStore({ filePath: join(app.getPath("userData"), "settings.json"), safeStorage });
@@ -3392,6 +3446,8 @@ function openQueuedTargets() {
 }
 
 app.on("second-instance", (_event, argv, workingDirectory) => {
+  // A clean quit goes through the normal path (before-quit saves the session, sync holds will-quit).
+  if (wantsQuit(argv)) { app.quit(); return; }
   queueLaunch(argv, workingDirectory);
   if (startupDone) openQueuedTargets();
 });

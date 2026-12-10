@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { dirname } from "node:path";
+import { readFileSync } from "node:fs";
+
+import { atomicWriteJsonSync } from "./atomic-write.mjs";
 
 export const ARCHIVE_HOURS = Object.freeze([0, 12, 24, 72, 168]);
 export const archiveHours = value => ARCHIVE_HOURS.includes(value) ? value : 24;
@@ -38,10 +39,7 @@ export function createArchiveStore({ filePath, now = Date.now }) {
     }).sort((a, b) => b.archivedAt - a.archivedAt).slice(0, 500);
   }
   function save(next) {
-    mkdirSync(dirname(filePath), { recursive: true });
-    const temporary = `${filePath}.${randomUUID()}.tmp`;
-    writeFileSync(temporary, JSON.stringify(next), { mode: 0o600 });
-    renameSync(temporary, filePath);
+    atomicWriteJsonSync(filePath, next);
     items = next;
   }
   // A missing, damaged or unwritable archive starts empty: this runs during startup and must not throw.

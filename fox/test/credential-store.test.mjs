@@ -124,3 +124,26 @@ test("a credentials load that failed is retried, not cached", async t => {
   await rm(filePath, { recursive: true });
   assert.deepEqual(await store.list(), []);
 });
+
+test("revision moves with every change to the saved logins, and only then", async t => {
+  const directory = await mkdtemp(join(tmpdir(), "fox-credentials-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const safeStorage = {
+    isEncryptionAvailable: () => true,
+    encryptString: value => Buffer.from(`protected:${value}`),
+    decryptString: value => value.toString().replace(/^protected:/u, "")
+  };
+  const store = createCredentialStore({ filePath: join(directory, "credentials.json"), safeStorage });
+  const start = store.revision();
+  await store.list();
+  await store.exportAll();
+  assert.equal(store.revision(), start);
+  const saved = await store.save({ origin: "https://a.example", username: "alex", password: "secret-passphrase" });
+  const afterSave = store.revision();
+  assert.notEqual(afterSave, start);
+  await store.update(saved.id, { password: "another-passphrase" });
+  const afterUpdate = store.revision();
+  assert.notEqual(afterUpdate, afterSave);
+  await store.remove(saved.id);
+  assert.notEqual(store.revision(), afterUpdate);
+});

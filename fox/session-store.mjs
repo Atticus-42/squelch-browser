@@ -1,6 +1,6 @@
-import { randomUUID } from "node:crypto";
-import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
-import { dirname } from "node:path";
+import { readFileSync } from "node:fs";
+
+import { atomicWriteJsonSync } from "./atomic-write.mjs";
 
 import { GROUP_COLORS, ZOOM_LEVELS } from "./tabs.mjs";
 import { normalizeNavigationUrl } from "./url-policy.mjs";
@@ -123,27 +123,16 @@ export function createSessionStore({ filePath, delayMs = 1000, setTimer = setTim
   }
 
   function write(session) {
-    mkdirSync(dirname(filePath), { recursive: true });
-    const temporary = `${filePath}.${randomUUID()}.tmp`;
-    const backupTemporary = `${temporary}.bak`;
-    try {
-      const saved = hasTabs(session) ? session : { ...session, cleared: true };
-      writeFileSync(temporary, JSON.stringify(saved), { mode: 0o600 });
-      const previous = read(filePath);
-      // A damaged main file must never replace the last good backup.
-      if (previous?.good) {
-        // Re-sanitize older files as well: backups obey the same privacy rules as new saves.
-        const backup = hasTabs(previous.session) ? previous.session : { ...previous.session, cleared: true };
-        writeFileSync(backupTemporary, JSON.stringify(backup), { mode: 0o600 });
-        renameSync(backupTemporary, `${filePath}.bak`);
-      }
-      renameSync(temporary, filePath);
-    } catch (error) {
-      // Only remove the temporary file this write owns; preserve the old session.
-      try { rmSync(temporary, { force: true }); } catch {}
-      try { rmSync(backupTemporary, { force: true }); } catch {}
-      throw error;
+    const saved = hasTabs(session) ? session : { ...session, cleared: true };
+    const previous = read(filePath);
+    // A damaged main file must never replace the last good backup.
+    if (previous?.good) {
+      // Re-sanitize older files as well: backups obey the same privacy rules as new saves.
+      const backup = hasTabs(previous.session) ? previous.session : { ...previous.session, cleared: true };
+      atomicWriteJsonSync(`${filePath}.bak`, backup);
     }
+    // On failure the old session is preserved and the helper removes its own temp file.
+    atomicWriteJsonSync(filePath, saved);
   }
 
   function flush() {

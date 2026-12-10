@@ -1,8 +1,9 @@
 // What Ctrl+Shift+T can bring back besides a tab still listed in its own window: whole windows that
 // were closed (with their tabs), and the last tab of a window that went away with it. Kept on disk so
 // it still works after Squelch restarts. Private windows are never recorded.
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname } from "node:path";
+import { readFileSync } from "node:fs";
+
+import { atomicWriteJsonSync } from "./atomic-write.mjs";
 
 export const RECENTLY_CLOSED_LIMIT = 10;
 
@@ -27,9 +28,9 @@ export function createRecentlyClosed({ filePath, now = Date.now, limit = RECENTL
   const persist = () => {
     if (!filePath) return;
     try {
-      mkdirSync(dirname(filePath), { recursive: true });
       // Written straight away: the window being closed may be the last one, and Squelch then quits.
-      writeFileSync(filePath, JSON.stringify(items));
+      // Atomic, so a kill during that quit cannot leave a truncated file.
+      atomicWriteJsonSync(filePath, items);
     } catch { /* best effort */ }
   };
   return {

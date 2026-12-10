@@ -1,6 +1,6 @@
-import { randomUUID } from "node:crypto";
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { dirname } from "node:path";
+import { readFileSync } from "node:fs";
+
+import { atomicWriteJsonSync } from "./atomic-write.mjs";
 
 import { normalizeNavigationUrl, SEARCH_URL } from "./url-policy.mjs";
 
@@ -50,12 +50,16 @@ function score(entry, now) {
 // Browsing history kept in memory and saved debounced to a local JSON file.
 export function createHistoryStore({
   filePath, now = Date.now, delayMs = 1500, setTimer = setTimeout, clearTimer = clearTimeout,
-  isSearchPage = url => url.startsWith(SEARCH_URL)
+  isSearchPage = url => url.startsWith(SEARCH_URL),
+  log = message => console.error("[squelch]", message)
 }) {
   if (typeof filePath !== "string" || !filePath) throw new TypeError("A history file path is required");
   const entries = new Map();
   let timer = null;
   let dirty = false;
+  let failureLogged = false;
+  // Counts changes so callers that cache something built from history can tell it went stale.
+  let revision = 0;
 
   try {
     const saved = JSON.parse(readFileSync(filePath, "utf8"));
@@ -71,19 +75,23 @@ export function createHistoryStore({
     if (timer) clearTimer(timer);
     timer = null;
     if (!dirty) return false;
-    dirty = false;
     try {
-      mkdirSync(dirname(filePath), { recursive: true });
-      const temporary = `${filePath}.${randomUUID()}.tmp`;
-      writeFileSync(temporary, JSON.stringify({ entries: [...entries.values()] }), { mode: 0o600 });
-      renameSync(temporary, filePath);
+      atomicWriteJsonSync(filePath, { entries: [...entries.values()] });
+      // Only now is the history safe on disk. A failed write stays dirty so the next flush retries.
+      dirty = false;
+      failureLogged = false;
       return true;
-    } catch {
+    } catch (error) {
+      if (!failureLogged) {
+        failureLogged = true;
+        log(`History could not be saved (${error?.code ?? error?.message}); will retry.`);
+      }
       return false;
     }
   }
 
   function changed() {
+    revision++;
     dirty = true;
     if (timer) clearTimer(timer);
     timer = setTimer(flush, delayMs);
@@ -96,6 +104,7 @@ export function createHistoryStore({
   }
 
   return {
+    revision: () => revision,
     record(url, title = "") {
       const clean = webUrl(url);
       if (!clean) return false;

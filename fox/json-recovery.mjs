@@ -6,8 +6,10 @@
 // starts from its empty value. Problems reading the file for other reasons (permissions, a locked
 // file) are not "damage": they are thrown so nothing gets overwritten by mistake.
 import { randomUUID } from "node:crypto";
-import { copyFile, mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { copyFile, readdir, readFile, rename, rm } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
+
+import { atomicWriteFile } from "./atomic-write.mjs";
 
 export const CORRUPT_KEEP = 3;
 
@@ -47,17 +49,8 @@ async function setAside(filePath, now) {
 }
 
 // Temporary file + rename, so a crash mid-write leaves the old file whole.
-async function writeText(filePath, text) {
-  await mkdir(dirname(filePath), { recursive: true });
-  const temporary = `${filePath}.${randomUUID()}.tmp`;
-  try {
-    await writeFile(temporary, text, { mode: 0o600 });
-    await rename(temporary, filePath);
-  } catch (error) {
-    await rm(temporary, { force: true }).catch(() => {});
-    throw error;
-  }
-}
+// Rename retries for Windows lockers live in atomic-write.mjs.
+const writeText = (filePath, text) => atomicWriteFile(filePath, text);
 
 // Reads and parses `filePath`. `parse(text)` returns the value or throws a SyntaxError/TypeError for
 // damaged content; `empty()` is the value for a missing file or one that is damaged without a backup.

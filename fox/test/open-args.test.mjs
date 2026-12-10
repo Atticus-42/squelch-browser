@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { openTargetsFromArgv, taskbarTasks, wantsNewWindow, wantsPage, wantsPrivateWindow } from "../open-args.mjs";
+import { openTargetsFromArgv, taskbarTasks, wantsNewWindow, wantsPage, wantsPrivateWindow, wantsQuit } from "../open-args.mjs";
 
 const EXE = "C:\\Profiles\\sam\\AppData\\Local\\Programs\\Squelch Browser\\Squelch Browser.exe";
 const files = new Set(["C:\\docs\\page.html", "C:\\docs\\My Report.pdf", "C:\\work\\notes.htm", "C:\\work\\readme.txt", "C:\\work\\rel.html"]);
@@ -71,4 +71,13 @@ test("private and new-window switches are recognised, but not as addresses to op
   assert.equal(wantsPage([EXE, "--history"]), "history");
   assert.equal(wantsPage([EXE]), null);
   assert.deepEqual(urls([EXE, "--private", "https://example.com/"]), ["https://example.com/"]);
+});
+
+test("--quit is recognised as a switch, not a page to open", () => {
+  assert.equal(wantsQuit([EXE, "--quit"]), true);
+  assert.equal(wantsQuit([EXE, "--QUIT"]), true);
+  assert.equal(wantsQuit([EXE]), false);
+  assert.equal(wantsQuit([EXE, "https://example.com/quit"]), false);
+  assert.equal(wantsQuit(undefined), false);
+  assert.deepEqual(openTargetsFromArgv([EXE, "--quit"], options), []);
 });

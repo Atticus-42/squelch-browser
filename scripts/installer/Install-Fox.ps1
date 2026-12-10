@@ -36,9 +36,19 @@ function Stop-RunningFrom([string]$Folder) {
   $running = @(Get-RunningFrom $Folder)
   if ($running.Count -gt 0) {
     Write-Host "Closing the running browser in $Folder ..."
-    $running | ForEach-Object { [void]$_.CloseMainWindow() }
-    Start-Sleep -Seconds 3
-    Get-RunningFrom $Folder | Stop-Process -Force
+    # Ask Squelch to quit through its normal path (saves the session, lets sync finish) with --quit,
+    # then give it 12 s (sync holds shutdown for up to 8 s). Only a copy still running after that is
+    # force-stopped. An old-name copy may not know --quit; it is simply force-stopped after the wait.
+    $exe = $running | Where-Object { $_.Path -and [IO.Path]::GetExtension($_.Path) -ieq ".exe" -and ($_.Path -like "*Squelch Browser.exe" -or $_.Path -like "*Fox Browser.exe") } | Select-Object -First 1
+    if ($exe) { try { Start-Process -FilePath $exe.Path -ArgumentList "--quit" -ErrorAction Stop } catch { Write-Warning "Could not ask the browser to quit: $($_.Exception.Message)" } }
+    $deadline = (Get-Date).AddSeconds(12)
+    while ((Get-Date) -lt $deadline -and @(Get-RunningFrom $Folder).Count -gt 0) { Start-Sleep -Milliseconds 250 }
+    $left = @(Get-RunningFrom $Folder)
+    if ($left.Count -gt 0) {
+      $left | Stop-Process -Force -ErrorAction SilentlyContinue
+      # A force-stop returns before Windows lets go of the program's files; wait for the exit itself.
+      $left | Wait-Process -Timeout 10 -ErrorAction SilentlyContinue
+    }
   }
 }
 Stop-RunningFrom $target
@@ -47,7 +57,7 @@ if ($hadOld) { Stop-RunningFrom $oldTarget }
 if (-not [string]::Equals((Resolve-Path -LiteralPath $source).Path.TrimEnd('\'), $target, [System.StringComparison]::OrdinalIgnoreCase)) {
   Write-Host "Copying Squelch Browser to $target ..."
   New-Item -ItemType Directory -Force -Path $target | Out-Null
-  & robocopy.exe $source $target /MIR /R:2 /W:1 /NFL /NDL /NJH /NJS /NP | Out-Null
+  & robocopy.exe $source $target /MIR /R:5 /W:1 /NFL /NDL /NJH /NJS /NP | Out-Null
   if ($LASTEXITCODE -ge 8) { throw "Copying Squelch Browser failed (robocopy exit code $LASTEXITCODE)." }
 }
 
