@@ -10,6 +10,7 @@ const SHORTCUT_LABELS = [
   ["Toggle vertical tabs", "Ctrl+Shift+,"], ["Settings", "Ctrl+,"],
   ["Find in page", "Ctrl+F"], ["Next / previous match", "Ctrl+G, F3 / Ctrl+Shift+G, Shift+F3"], ["Developer tools", "F12 / Ctrl+Shift+I / Ctrl+Shift+J"], ["View page source", "Ctrl+U"], ["Print", "Ctrl+P"], ["Save page", "Ctrl+S"], ["Full screen", "F11"], ["Open as site address", "Ctrl+Enter"], ["Zoom in / out / reset", "Ctrl+= / Ctrl+- / Ctrl+0"], ["Downloads", "Ctrl+J"],
   ["Focus sessions", "Ctrl+Shift+F"],
+  ["Film mode: the video fills the window (Esc leaves)", "F (on a video page)"],
   ["Reader view", "F9"], ["Switch workspace", "Ctrl+Alt+1…9"]
 ];
 document.querySelector("#shortcut-list").replaceChildren(...SHORTCUT_LABELS.map(([label, keys]) => {
@@ -127,10 +128,13 @@ const TOOL_PREFS = [
   ["#pref-scroll-top", "scrollToTop"], ["#pref-video-button", "videoButton"], ["#pref-auto-pip", "autoPip"], ["#pref-tab-previews", "tabPreviews"], ["#pref-jump-frequent", "jumpListFrequent"], ["#pref-jump-closed", "jumpListClosed"], ["#pref-reddit-old", "redditOldRedirect"], ["#pref-reddit-promoted", "redditHidePromoted"],
   ["#pref-overlay-blocker", "overlayBlocker"], ["#pref-popup-blocker", "popupBlocker"], ["#pref-check-spelling", "checkSpelling"], ["#pref-search-suggestions", "searchSuggestions"], ["#pref-reddit-never-ending", "redditNeverEnding"], ["#pref-reddit-keyboard", "redditKeyboard"],
   ["#pref-reddit-expandos", "redditExpandos"], ["#pref-reddit-user-tags", "redditUserTags"], ["#pref-reddit-comment-nav", "redditCommentNav"],
+  ["#pref-film-mode", "filmMode"],
   ["#pref-wayback", "waybackOffer"], ["#pref-image-search", "imageSearch"], ["#pref-page-qr", "pageQr"], ["#pref-json-viewer", "jsonViewer"], ["#pref-auto-refresh", "autoRefreshMenu"],
   ["#pref-yt-dislikes", "youtubeDislikes"], ["#pref-yt-volume", "youtubeVolume"], ["#pref-yt-cinema", "youtubeCinema"], ["#pref-yt-loop", "youtubeLoop"], ["#pref-yt-expand", "youtubeExpand"],
   ["#pref-yt-channel-speed", "youtubeChannelSpeed"], ["#pref-yt-end-cards", "youtubeHideEndCards"], ["#pref-yt-screenshot", "youtubeScreenshot"]
 ];
+// Resume where you stopped, and the new tab's Continue watching row.
+TOOL_PREFS.push(["#pref-resume-videos", "resumeVideos"], ["#pref-continue-watching", "continueWatching"]);
 for (const [selector, name] of TOOL_PREFS) {
   document.querySelector(selector).addEventListener("change", async event => {
     await window.foxSettings.setUiPref?.(name, event.target.checked);

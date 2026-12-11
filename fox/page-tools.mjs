@@ -7,6 +7,7 @@ import { canTryDownload } from "./ytdlp.mjs";
 import { isGrabbable } from "./media-grabber.mjs";
 import { cleanUserTags, EXPANDO_SOURCE, TAG_COLORS } from "./reddit-extras.mjs";
 import { JSON_VIEWER_SOURCE } from "./json-viewer.mjs";
+import { FILM_SOURCE } from "./film-mode.mjs";
 
 export const REDDIT_HOSTS = Object.freeze(["reddit.com", "www.reddit.com", "old.reddit.com", "new.reddit.com", "np.reddit.com"]);
 const MAX_FILTER_ITEMS = 300;
@@ -57,6 +58,8 @@ export function pageToolsConfig({ url, prefs, site, blockerAllowlist = [], popup
     videoSpeedValue: videoSpeeds.get(site || host) ?? 1,
     scrollToTop: Boolean(prefs.scrollToTop),
     // The "Download this video" button on players: not on DRM services, and not when switched off.
+    // Resume where you stopped (YouTube remembers itself); main decides per page, never for Private tabs.
+    resumeVideos: prefs.resumeVideos !== false && !isYouTubeHost(host),
     videoButton: prefs.videoButton !== false && canTryDownload(url) ? { youtube: isYouTubeHost(host), geometry: GEOMETRY_SOURCE } : false,
     // The pop-up and overlay blocker; sites the user allowed pop-ups on (the Shield popover) are left alone.
     overlayBlocker: prefs.overlayBlocker !== false && !popupAllowlist.includes(site) && !blockerAllowlist.includes(site),
@@ -71,6 +74,8 @@ export function pageToolsConfig({ url, prefs, site, blockerAllowlist = [], popup
     // Finds HLS stream lists the player loads under any name (they start with #EXTM3U), for the
     // download list; never on services whose video is protected.
     mediaSniffer: isGrabbable(url),
+    // Film mode (F): the video fills the whole window; its picker's source travels with the config.
+    filmMode: prefs.filmMode !== false ? { source: FILM_SOURCE } : false,
     ...(testing ? { testing: true } : {})
   };
 }
@@ -83,7 +88,10 @@ export function frameConfig(full) {
     videoSpeed: full.videoSpeed,
     videoSpeedValue: full.videoSpeedValue,
     videoButton: full.videoButton,
+    resumeVideos: full.resumeVideos,
     mediaSniffer: full.mediaSniffer,
+    // Film mode works for players inside cross-origin iframes too.
+    filmMode: full.filmMode,
     ...(full.testing ? { testing: true } : {})
   };
 }

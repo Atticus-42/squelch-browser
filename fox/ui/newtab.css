@@ -14,3 +14,19 @@ main { max-width: 680px; margin: 0 auto; padding: 16vh 24px 40px; text-align: ce
 #suggestions li:hover, #suggestions li[aria-selected="true"] { background: var(--fox-surface-hover); }
 #suggestions .title { flex: 0 1 auto; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 #suggestions .url { flex: 1 1 0; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--fox-faint); }
+
+/* Continue watching: long videos left unfinished (the main process puts them in the address hash). */
+#watching { margin-top: 34px; text-align: left; }
+#watching[hidden] { display: none; }
+#watching h2 { margin: 0 0 10px 4px; font-size: 12px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--fox-faint); }
+#watching-list { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; }
+#watching-list li { position: relative; }
+#watching-list a { display: block; padding: 12px 14px 12px; border: 1px solid var(--fox-border); border-radius: 14px; background: var(--fox-panel); color: inherit; text-decoration: none; }
+#watching-list a:hover, #watching-list a:focus-visible { background: var(--fox-surface-hover); border-color: var(--fox-orange); outline: none; }
+#watching-list .title { display: block; padding-right: 18px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: 600; }
+#watching-list .host { display: block; margin-top: 2px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--fox-faint); font-size: 12px; }
+#watching-list .bar { height: 4px; margin-top: 10px; border-radius: 2px; background: var(--fox-border); overflow: hidden; }
+#watching-list .bar i { display: block; height: 100%; background: var(--fox-orange); }
+#watching-list .left { display: block; margin-top: 6px; color: var(--fox-muted); font-size: 12px; }
+#watching-list .forget { position: absolute; top: 6px; right: 6px; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--fox-faint); font: inherit; font-size: 15px; line-height: 22px; cursor: pointer; }
+#watching-list .forget:hover, #watching-list .forget:focus-visible { background: var(--fox-surface-hover); color: var(--fox-text); outline: none; }

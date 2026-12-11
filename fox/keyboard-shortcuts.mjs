@@ -49,6 +49,8 @@ export const SHORTCUTS = Object.freeze({
   find: "Ctrl+F",
   downloads: "Ctrl+J",
   reader: "F9",
+  // Film mode: typed into a page, F is handled by the page tools (only on a page with a video), never here.
+  "film-mode": "F",
   workspace: "Ctrl+Alt+1…9",
   "zoom-in": "Ctrl+=",
   "zoom-out": "Ctrl+-",

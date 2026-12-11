@@ -52,6 +52,7 @@ import { createPermissionManager, PERMISSION_LABELS } from "./permissions.mjs";
 import { createBrowserShortcutHandler, PAGE_FIRST_COMMANDS, SHORTCUTS } from "./keyboard-shortcuts.mjs";
 import { createSessionStore, sessionFromState } from "./session-store.mjs";
 import { createRecentlyClosed, pickReopen, shouldRememberClosedWindow } from "./recently-closed.mjs";
+import { createWatchProgress } from "./watch-progress.mjs";
 import {
   cleanUrl, DEFAULT_SPONSOR_CATEGORIES, HIDE_SHORTS_CSS, isYouTube, pickSegments, REJECT_COOKIES_SCRIPT,
   SPONSOR_CATEGORIES, YOUTUBE_QUALITIES, sponsorLookupUrl, sponsorSkipScript, validYouTubeQuality, youtubePlayerScript, youtubeVideoId
@@ -92,6 +93,8 @@ import { extensionActiveTabChanged, extensionMenuItems, extensionPartitionFor, e
 import { activePanel, addPanel, closePanelsFor, lastPanel, panelContentsIds, panelFavicons, panelWidth, panelsOf, registerPanels, showPanel, swapPanelWindow } from "./features/panels.mjs";
 import { groupTabMenuItems, promptGroupName, registerTabGroups } from "./features/tab-groups-ui.mjs";
 import { applySiteMute, pausedByFox, registerSound, releaseVisitedTabs, soundTabs, toggleMute, toggleSiteMute } from "./features/sound.mjs";
+// Film mode (F): the video fills the whole window.
+import { filmEscape, filmEscapeFromUi, filmState, filmTabsChanged, registerFilmMode, toggleFilmMode, wireFilmTab } from "./features/film-mode.mjs";
 import { createEscapeTap } from "./silence.mjs";
 import { applyAccentTo, applyAppearance, paintWindows, registerAppearance, setAppearance, showAppMenu } from "./features/appearance-ui.mjs";
 
@@ -138,6 +141,7 @@ let tabManager;
 let settingsStore;
 let sessionStore;
 let recentlyClosed = null;
+let watchProgress = null; // where long videos were left (watch-progress.mjs)
 let historyStore;
 let newTabUrl = null;
 let downloadManager;
@@ -174,9 +178,11 @@ const UI_PREFS = Object.freeze({
   cleanLinks: true, cookieBanners: true, cookieReject: true, sponsorBlock: true, youtubeMaxQuality: true,
   youtubeHideShorts: false, overlayBlocker: true, popupBlocker: true, checkSpelling: true, forceDark: false, offerPasswords: true, httpsOnly: true, gpc: true,
   sidebarCollapsed: false, autoHideToolbars: false, roundedFrame: true, pdfEditor: true, alwaysJpeg: true, videoButton: true,
+  resumeVideos: true, continueWatching: true,
   fingerprintProtection: true, backspaceBack: true, videoSpeed: true, scrollToTop: true, peek: true,
   redditOldRedirect: false, redditHidePromoted: true, redditNeverEnding: true, redditKeyboard: true, redditExpandos: true, redditUserTags: true, redditCommentNav: true,
   waybackOffer: true, imageSearch: true, pageQr: true, jsonViewer: true, autoRefreshMenu: true, autoPip: true, tabPreviews: true, searchSuggestions: true, jumpListFrequent: true, jumpListClosed: true,
+  filmMode: true,
   ...YOUTUBE_TOOL_PREFS
 });
 // Fingerprint protection's per-session secret: sites get new random-looking values each launch.
@@ -207,6 +213,7 @@ async function setUiPref(name, value) {
   if (!Object.hasOwn(UI_PREFS, name) || typeof value !== "boolean") return { ok: false };
   await settingsStore.update("ui", ui => ({ ...uiPrefs({ ui }), [name]: value }));
   if (name === "jumpListFrequent" || name === "jumpListClosed") void updateJumpList();
+  if (name === "continueWatching") newTabUrl = await newTabPageUrl();
   if (name === "peek") {
     cachedPageToolsSettings.prefs.peek = value;
     if (!value) for (const win of browserWindows) win.peek?.close();
@@ -1054,6 +1061,7 @@ async function createBrowserWindow({ isPrivate = false, position = null } = {}) 
       releaseVisitedTabs(win);
       if (win === currentWindow) extensionActiveTabChanged(win);
       autoPictureInPicture(win);
+      filmTabsChanged(win);
       void newTabPageUrl().then(url => { newTabUrl = url; });
       scheduleTabStatePush();
     }
@@ -1080,6 +1088,7 @@ async function createBrowserWindow({ isPrivate = false, position = null } = {}) 
     if (input.type === "keyDown" && input.key === "Escape" && win.peek?.state()) {
       event.preventDefault(); win.escTap.reset(); void win.peek.dismiss(); return;
     }
+    if (filmEscapeFromUi(win, input)) { event.preventDefault(); win.escTap.reset(); return; }
     const handled = win.shortcuts(input);
     if (handled) event.preventDefault();
     watchForDoubleEscape(win, input, handled);
@@ -2175,6 +2184,8 @@ async function runCommand(name, value) {
     if (activeTabId) tabManager.pinTab(activeTabId, name === "pin-tab");
   } else if (name === "reopen-tab") {
     if (!(await reopenLastClosed())) toast("Nothing recently closed");
+  } else if (name === "film-mode") {
+    toggleFilmMode();
   }
 }
 
@@ -2248,15 +2259,22 @@ function restoreTabs(session) {
   tabManager.activateTab(ids[session.activeIndex] ?? ids[0]);
 }
 
+// The Continue watching row's data: newest first, only what the page shows.
+function watchingRow() {
+  return (watchProgress?.recent(6) ?? []).map(({ url, title, position, duration }) => ({ url, title, position, duration }));
+}
+
 // The page's address carries the recent sites, so it only needs rebuilding when history or the search
 // engine changed. Tab events used to rebuild it (sorting all of history) every time.
 let newTabPageCache = { key: null, url: null };
 async function newTabPageUrl() {
-  const key = `${historyStore?.revision?.() ?? "none"}|${searchSettings.engine.url}`;
+  // Continue watching: up to 6 long videos left unfinished, unless switched off (Settings > Pages and video).
+  const watching = cachedPageToolsSettings.prefs.continueWatching === false ? [] : watchingRow();
+  const key = `${historyStore?.revision?.() ?? "none"}|${searchSettings.engine.url}|${watchProgress?.revision() ?? 0}|${watching.length ? "w" : "-"}`;
   if (historyStore?.revision && newTabPageCache.key === key) return newTabPageCache.url;
   const recent = historyStore?.recent(60) ?? [];
   const url = pathToFileURL(join(here, "ui", "newtab.html"));
-  url.hash = encodeURIComponent(JSON.stringify({ recent, search: searchSettings.engine.url }));
+  url.hash = encodeURIComponent(JSON.stringify({ recent, watching, search: searchSettings.engine.url }));
   newTabPageCache = { key, url: url.href };
   return url.href;
 }
@@ -2266,7 +2284,7 @@ async function newTabPageUrl() {
 function newTabPageFor(workspaceId) {
   if (workspaceId !== PRIVATE_WORKSPACE) return newTabUrl;
   const url = new URL(NEW_TAB_PAGE());
-  url.hash = encodeURIComponent(JSON.stringify({ recent: [], search: searchSettings.engine.url }));
+  url.hash = encodeURIComponent(JSON.stringify({ recent: [], watching: [], search: searchSettings.engine.url }));
   return url.href;
 }
 
@@ -2402,6 +2420,7 @@ async function browserState(win = currentWindow, saved = null) {
         videoSite: isVideoSite(tab.url),
         videoPage: isVideoPageUrl(tab.url),
         canDownloadVideo: canTryDownload(tab.url),
+        film: filmState(view2),
         blocking: Boolean(site) && Boolean(contentBlocker) && uiPrefs(saved).contentBlocking && !(saved.blockerAllowlist ?? []).includes(site),
         blockingSite: site,
         bookmarked: (saved.bookmarks ?? []).some(item => item.url === tab.url),
@@ -2631,6 +2650,35 @@ function registerIpc() {
       toast(`Downloading ${added.fileName}`);
     }
   });
+  // --- Resume where you stopped / Continue watching (watch-progress.mjs; preload-page-tools.cjs asks) ---
+  // The page a video belongs to is the tab's top page, read here from the tab itself, never from what a
+  // frame says. Private tabs are never recorded and never get a position; YouTube is skipped by the store.
+  const fromWatchPage = event => {
+    const tabId = tabManager.getTabIdForWebContents(event.sender);
+    if (!watchProgress || !tabId || !event.senderFrame || cachedPageToolsSettings.prefs.resumeVideos === false) return null;
+    if (tabManager.getState().tabs.find(tab => tab.id === tabId)?.workspaceId === PRIVATE_WORKSPACE) return null;
+    if (event.sender.session === session.fromPartition(PRIVATE_PARTITION)) return null;
+    return event.sender.mainFrame.url || null;
+  };
+  ipcMain.on("fox:watch:save", (event, data) => {
+    const url = fromWatchPage(event);
+    if (!url) return;
+    const result = watchProgress.record({ url, title: event.sender.getTitle(), position: Number(data?.position), duration: Number(data?.duration) });
+    // A new tab opened next must already list this place.
+    if (result !== "ignored") void newTabPageUrl().then(next => { newTabUrl = next; });
+  });
+  ipcMain.handle("fox:watch:position", event => {
+    const url = fromWatchPage(event);
+    const saved = url ? watchProgress.get(url) : null;
+    return saved ? { position: saved.position, duration: saved.duration } : null;
+  });
+  // The x on a Continue watching card; only Squelch's new tab page may ask.
+  ipcMain.handle("fox:watch:remove", async (event, url) => {
+    if (!isFromPage(event, NEW_TAB_PAGE()) || !watchProgress || typeof url !== "string" || url.length > 4096) return false;
+    // Already gone counts as done: the page drops the card either way.
+    if (watchProgress.remove(url)) newTabUrl = await newTabPageUrl();
+    return true;
+  });
   ipcMain.on("fox:page-tools:history", (event, direction) => {
     const id = tabManager.getTabIdForWebContents(event.sender);
     if (!id) return;
@@ -2820,6 +2868,7 @@ function registerIpc() {
   ctx.loginSource = loginSource;
   registerScreenshots();
   registerSound();
+  registerFilmMode({ scheduleStatePublish });
   registerFocus();
   registerBoosts();
   ipcMain.handle("fox:downloads:open-manager", event => fromUiOrDownloads(event) && openDownloadsWindow());
@@ -2992,6 +3041,7 @@ function registerIpc() {
     historyStore.clear();
     clearTabArchive();
     recentlyClosed?.clear();
+    watchProgress?.clear();
     void updateJumpList();
     newTabUrl = await newTabPageUrl();
     await publishBrowserState();
@@ -3106,6 +3156,7 @@ function watchForDoubleEscape(win, input, consumed) {
 }
 
 function wireTabEvents(view, win) {
+  wireFilmTab(view);
   // A page's own fullscreen (YouTube's button, any video's) covers the whole window, not just the
   // page area under the toolbar. Electron already makes the window itself fullscreen.
   let pageFullscreen = false;
@@ -3118,6 +3169,8 @@ function wireTabEvents(view, win) {
     win.fox.setPageFullscreen(null);
   });
   view.webContents.on("before-input-event", (event, input) => {
+    // Esc leaves film mode (features/film-mode.mjs).
+    if (filmEscape(view.webContents, input)) { event.preventDefault(); win.escTap.reset(); return; }
     // Esc leaves a page's fullscreen, as in Chrome (the page itself is told, so its player updates).
     if (pageFullscreen && input.type === "keyDown" && input.key === "Escape") {
       event.preventDefault();
@@ -3235,6 +3288,7 @@ Object.defineProperties(ctx, {
   },
   createBrowserWindow: { get: () => createBrowserWindow, configurable: true },
   newBrowserWindow: { get: () => newBrowserWindow, configurable: true },
+  watchProgress: { get: () => watchProgress, configurable: true },
   updateSummary: { get: () => updateSummary, configurable: true },
   applySyncedSettings: { get: () => applySyncedSettings, configurable: true },
   refreshLoginIndex: { get: () => refreshLoginIndex, configurable: true },
@@ -3283,6 +3337,7 @@ app.whenReady().then(async () => {
   if (showWelcome) await settingsStore.patch({ welcomeShown: true });
   sessionStore = createSessionStore({ filePath: join(app.getPath("userData"), "session.json") });
   recentlyClosed = createRecentlyClosed({ filePath: join(app.getPath("userData"), "recently-closed.json") });
+  watchProgress = createWatchProgress({ filePath: join(app.getPath("userData"), "watch-progress.json") });
   startTabArchive(join(app.getPath("userData"), "archived-tabs.json"));
   refreshSettingsCaches(await settingsStore.load());
   await applyPrivacySettings();
@@ -3479,6 +3534,7 @@ app.on("before-quit", () => {
   downloadManager?.flush();
   sessionStore?.flush();
   historyStore?.flush();
+  watchProgress?.flush();
   flushShield();
 });
 app.on("window-all-closed", () => app.quit());

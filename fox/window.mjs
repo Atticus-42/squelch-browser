@@ -71,6 +71,12 @@ export function createFoxWindow({ electron, uiPath, uiPreloadPath, iconPath, chr
   let toastView = null;
   // A page in its own fullscreen (a video's fullscreen button) covers the whole window.
   let fullscreenView = null;
+  // The window's caption buttons stay drawn over a page that fills the window (film mode is not OS
+  // fullscreen), so while one does they go black with grey symbols to blend into the letterbox.
+  const FULLSCREEN_CAPTION = { color: "#000000", symbolColor: "#8a8a8a" };
+  const applyCaption = () => {
+    if (captionColors) window.setTitleBarOverlay?.({ ...(fullscreenView ? FULLSCREEN_CAPTION : captionColors), height: captionHeight });
+  };
   let toastSize = { width: 0, height: 0 };
 
   const layout = () => {
@@ -195,7 +201,7 @@ export function createFoxWindow({ electron, uiPath, uiPreloadPath, iconPath, chr
     setCaption(colors) {
       if (!captionColors || !colors) return false;
       captionColors = colors;
-      window.setTitleBarOverlay?.({ ...colors, height: captionHeight });
+      applyCaption();
       return true;
     },
     setChrome(next) {
@@ -210,7 +216,7 @@ export function createFoxWindow({ electron, uiPath, uiPreloadPath, iconPath, chr
       const nextCaption = Math.round(Number(next?.caption));
       if (captionColors && Number.isFinite(nextCaption) && nextCaption >= 24 && nextCaption <= 80 && nextCaption !== captionHeight) {
         captionHeight = nextCaption;
-        window.setTitleBarOverlay?.({ ...captionColors, height: captionHeight });
+        applyCaption();
       }
       layout();
       return true;
@@ -226,6 +232,7 @@ export function createFoxWindow({ electron, uiPath, uiPreloadPath, iconPath, chr
       round(previous);
       stack();
       layout();
+      applyCaption();
     },
     // The toast view (or none), drawn at the page's top-right corner just below the toolbar.
     attachToastView(view) {

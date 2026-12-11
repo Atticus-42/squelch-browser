@@ -39,3 +39,10 @@ if (location.protocol === "file:" && location.pathname.endsWith("/fox/ui/factche
   }));
 }
 
+// The new tab pages' Continue watching row: the x on a card forgets that video's place.
+if (location.protocol === "file:" && /\/fox\/ui\/(?:[\w-]+\/)?newtab\.html$/u.test(location.pathname)) {
+  contextBridge.exposeInMainWorld("foxNewTab", Object.freeze({
+    forgetWatching: url => ipcRenderer.invoke("fox:watch:remove", String(url).slice(0, 4096))
+  }));
+}
+

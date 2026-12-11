@@ -109,3 +109,58 @@ function syncClock() {
 }
 document.addEventListener("visibilitychange", syncClock);
 syncClock();
+
+// Continue watching: long videos left unfinished arrive in the hash (see watch-progress.mjs); the x
+// forgets one through the preload's foxNewTab bridge, and the card goes without reloading the page.
+function readWatching() {
+  try {
+    const data = JSON.parse(decodeURIComponent(location.hash.slice(1)));
+    return (Array.isArray(data?.watching) ? data.watching : []).filter(item => {
+      try { return ["http:", "https:"].includes(new URL(item.url).protocol) && Number.isFinite(item.position) && Number.isFinite(item.duration) && item.duration > 0; } catch { return false; }
+    }).slice(0, 6);
+  } catch {
+    return [];
+  }
+}
+
+const watching = document.querySelector("#watching");
+const watchingList = document.querySelector("#watching-list");
+function watchingCard(item) {
+  const host = new URL(item.url).hostname.replace(/^www\./u, "");
+  const card = document.createElement("li");
+  const link = document.createElement("a");
+  link.href = item.url;
+  const title = document.createElement("span");
+  title.className = "title";
+  title.textContent = item.title || host;
+  const site = document.createElement("span");
+  site.className = "host";
+  site.textContent = host;
+  const bar = document.createElement("span");
+  bar.className = "bar";
+  const fill = document.createElement("i");
+  fill.style.width = `${Math.round(Math.min(1, Math.max(0, item.position / item.duration)) * 100)}%`;
+  bar.append(fill);
+  const left = document.createElement("span");
+  left.className = "left";
+  left.textContent = `${Math.max(1, Math.ceil((item.duration - item.position) / 60))} min left`;
+  link.append(title, site, bar, left);
+  const forget = document.createElement("button");
+  forget.type = "button";
+  forget.className = "forget";
+  forget.textContent = "×";
+  forget.setAttribute("aria-label", `Forget ${item.title || host}`);
+  forget.addEventListener("click", async () => {
+    if (await window.foxNewTab?.forgetWatching(item.url)) {
+      card.remove();
+      watching.hidden = !watchingList.children.length;
+    }
+  });
+  card.append(link, forget);
+  return card;
+}
+const watchingItems = readWatching();
+if (watching && watchingItems.length) {
+  watchingList.replaceChildren(...watchingItems.map(watchingCard));
+  watching.hidden = false;
+}

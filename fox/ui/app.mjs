@@ -1047,6 +1047,10 @@ function renderToolbar(active) {
   mediaButton.hidden = !active?.mediaCount && !active?.videoSite;
   $("#media-count").textContent = active?.mediaCount > 1 ? String(active.mediaCount) : "";
   setTooltip(mediaButton, active?.mediaCount ? `Download video from this page (${active.mediaCount} found)` : "Download video");
+  // Film mode: the button shows while the active tab has a video big enough to fill the window with.
+  filmButton.hidden = !active?.film?.available && !active?.film?.active;
+  filmButton.setAttribute("aria-pressed", String(Boolean(active?.film?.active)));
+  setTooltip(filmButton, "Film mode: the video fills the window", "film-mode");
   // The badge shows when a tab differs from the default zoom chosen in Settings, not from 100%.
   const zoomed = Boolean(active?.zoom) && Math.abs(active.zoom - (state.defaultZoom ?? 1)) > 0.001;
   zoomBadge.hidden = !zoomed;
@@ -1684,6 +1688,7 @@ const COMMANDS = [
   ["New tab", "new-tab", () => fox.createTab()],
   ["Reopen closed tab", "reopen-tab", () => fox.runCommand?.("reopen-tab")],
   ["Copy page link", "copy-url", () => fox.runCommand?.("copy-url")],
+  ["Film mode (the video fills the window)", "film-mode", () => fox.runCommand?.("film-mode"), ["fullscreen video theater cinema movie"]],
   ["Customize this site", "customize-site", () => boostsUi.open()],
   ["Bookmark this page", "bookmark", () => fox.runCommand?.("bookmark")],
   ["Toggle vertical tabs", "toggle-vertical-tabs", () => fox.runCommand?.("toggle-vertical-tabs")],
@@ -2220,6 +2225,7 @@ setTooltip($("#downloads-manager"), "Open the download manager");
 
 /* Media grabber: videos and streams the current page played */
 const mediaButton = $("#media-button");
+const filmButton = $("#film-button");
 const mediaLayer = $("#media-layer");
 /* Download video from any site (yt-dlp): look up the page, then offer qualities. */
 let videoLookup = 0;
@@ -2303,6 +2309,7 @@ function closeMedia() {
   overlay("media", false);
 }
 mediaButton.addEventListener("click", () => (mediaLayer.hidden ? void openMedia() : closeMedia()));
+filmButton.addEventListener("click", () => fox.runCommand?.("film-mode"));
 fox.onVideoOpen?.(url => { void openMedia(typeof url === "string" ? url : ""); });
 // The button on a page's video: go straight to looking up its qualities.
 fox.onVideoFind?.(() => { void openMedia("", true); });

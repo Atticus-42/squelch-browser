@@ -705,6 +705,115 @@ if (config?.videoSpeed) {
   }, true);
 }
 
+/* Resume where you stopped: a video of 10 minutes or more remembers its place (every 10 s while it plays,
+   on pause, and when the page is left), and next time offers "Resume from 42:17 · Start over" over the
+   video. Runs in every frame, so players inside iframes work too. Main files the place under the tab's
+   top page (a frame can't choose that), ignores Private tabs, and decides what is too short to keep. */
+if (config?.resumeVideos) {
+  const MIN_DURATION = 600;
+  const SAVE_EVERY_MS = 10_000;
+  const PROMPT_MS = 12_000;
+  const qualifies = video => video instanceof HTMLVideoElement && Number.isFinite(video.duration) && video.duration >= MIN_DURATION;
+  let playing = null;
+  let ticker = null;
+  const save = video => {
+    if (!qualifies(video) || !(video.currentTime > 0)) return;
+    ipcRenderer.send("fox:watch:save", { position: Math.floor(video.currentTime), duration: Math.floor(video.duration) });
+  };
+  const clock = seconds => {
+    const total = Math.max(0, Math.floor(seconds));
+    const pad = number => String(number).padStart(2, "0");
+    const hours = Math.floor(total / 3600);
+    return hours ? `${hours}:${pad(Math.floor(total % 3600 / 60))}:${pad(total % 60)}` : `${Math.floor(total / 60)}:${pad(total % 60)}`;
+  };
+  const prompted = new WeakSet();
+  const offer = async video => {
+    if (prompted.has(video) || !qualifies(video)) return;
+    prompted.add(video);
+    let saved = null;
+    try { saved = await ipcRenderer.invoke("fox:watch:position"); } catch { return; }
+    const position = Number(saved?.position);
+    // Not when this is another video than the one saved, or the person is already past that point.
+    if (!(position >= 30) || !video.isConnected || Math.abs(Number(saved.duration) - video.duration) > 30 || video.currentTime >= position - 5) return;
+    const host = document.createElement("squelch-resume-prompt");
+    host.style.cssText = "all: initial; position: fixed; z-index: 2147483647; inset: auto; pointer-events: none;";
+    const shadow = host.attachShadow({ mode: config.testing ? "open" : "closed" });
+    const bar = document.createElement("div");
+    bar.setAttribute("role", "group");
+    bar.setAttribute("aria-label", "Resume this video");
+    bar.style.cssText = "position: fixed; left: 0; top: 0; display: flex; align-items: center; gap: 4px; padding: 5px 8px; border-radius: 18px; background: rgba(24,18,14,.9); color: #fff; font: 600 13px/1 system-ui, 'Segoe UI', sans-serif; white-space: nowrap; box-shadow: 0 2px 10px rgba(0,0,0,.4); transition: opacity .4s; pointer-events: auto;";
+    const choice = (id, text, accent) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.id = id;
+      button.textContent = text;
+      button.style.cssText = `all: initial; cursor: pointer; padding: 6px 10px; border-radius: 13px; font: inherit; color: ${accent ? "#1b120d" : "#fff"}; background: ${accent ? "#ff9d4d" : "transparent"};`;
+      return button;
+    };
+    const resume = choice("resume", `Resume from ${clock(position)}`, true);
+    const dot = document.createElement("span");
+    dot.textContent = "·";
+    dot.style.opacity = ".6";
+    const startOver = choice("start-over", "Start over", false);
+    bar.append(resume, dot, startOver);
+    shadow.append(bar);
+    (document.documentElement ?? document).append(host);
+    fullscreenHosts.add(host);
+    if (document.fullscreenElement) syncFullscreenHosts();
+    const place = () => {
+      const rect = video.getBoundingClientRect();
+      bar.style.left = `${Math.min(Math.max(8, rect.left + 14), Math.max(8, innerWidth - bar.offsetWidth - 8))}px`;
+      bar.style.top = `${Math.min(Math.max(8, rect.bottom - 76), Math.max(8, innerHeight - bar.offsetHeight - 8))}px`;
+    };
+    place();
+    const follow = setInterval(place, 300);
+    const shownAt = Date.now();
+    let closed = false;
+    const close = () => {
+      if (closed) return;
+      closed = true;
+      clearInterval(follow);
+      clearTimeout(fade);
+      video.removeEventListener("seeking", onSeek);
+      bar.style.opacity = "0";
+      setTimeout(() => { fullscreenHosts.delete(host); host.remove(); }, 450);
+    };
+    // The person moving the seek bar themselves means they chose; sites that seek once on load don't count.
+    const onSeek = () => { if (Date.now() - shownAt > 1000) close(); };
+    video.addEventListener("seeking", onSeek);
+    const fade = setTimeout(close, PROMPT_MS);
+    resume.addEventListener("click", () => {
+      video.removeEventListener("seeking", onSeek);
+      video.currentTime = Math.min(position, video.duration);
+      close();
+    });
+    startOver.addEventListener("click", close);
+  };
+  const watch = (name, run) => document.addEventListener(name, event => { if (event.target instanceof HTMLVideoElement) run(event.target); }, true);
+  watch("play", video => {
+    playing = video;
+    if (!ticker) ticker = setInterval(() => { if (playing && !playing.paused) save(playing); }, SAVE_EVERY_MS);
+  });
+  watch("pause", video => {
+    save(video);
+    if (playing === video) { clearInterval(ticker); ticker = null; }
+  });
+  watch("ended", save);
+  watch("loadedmetadata", offer);
+  watch("durationchange", offer);
+  watch("emptied", video => prompted.delete(video));
+  const leave = () => save(playing);
+  window.addEventListener("pagehide", leave, true);
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") leave(); });
+  // A video that was ready before this ran.
+  whenReady(() => {
+    for (const video of document.getElementsByTagName("video")) {
+      if (video.readyState >= 1) void offer(video);
+      if (!video.paused && !video.ended) video.dispatchEvent(new Event("play"));
+    }
+  });
+}
+
 /* Scroll to top: a small round button once you're well down a long page. */
 if (config?.scrollToTop && isTop) {
   whenReady(() => {
@@ -939,6 +1048,213 @@ if (config?.videoButton) {
     });
   });
 }
+
+/* film-mode:start */
+/* Film mode: F (or the toolbar's film button) makes the video fill the whole window, with the page, its
+   ads and Squelch's toolbar hidden; Esc or F again leaves. Every frame reports its best video (the playing
+   one, else the largest visible one of at least 320x180) to the main process, which picks the frame and
+   tells it to enter. That frame puts the video into the top layer as a manual popover styled to fill the
+   viewport, with the native controls on. Each ancestor frame does the same for the <iframe> holding it,
+   found by matching the child's postMessage against iframe.contentWindow (the token comes from the main
+   process, so a page can't start this). Every attribute touched is put back exactly on leaving. The main
+   process hides the toolbar, catches Esc, and leaves on navigation and tab switches (features/film-mode.mjs);
+   this frame leaves by itself if the video is taken out of the page. */
+if (config?.filmMode && web) {
+  let film = null;
+  try {
+    film = new Function(config.filmMode.source)();
+  } catch {
+    film = null;
+  }
+  if (film) {
+    const { pickFilmVideo, FILM_STYLE } = film;
+    const validToken = value => typeof value === "string" && value.startsWith("squelch-film:") && value.length < 100;
+    const videos = document.getElementsByTagName("video");
+    const best = () => pickFilmVideo([...videos].map(video => ({
+      video, rect: video.getBoundingClientRect(), playing: !video.paused && !video.ended,
+      hidden: getComputedStyle(video).visibility === "hidden"
+    })), { width: window.innerWidth, height: window.innerHeight });
+
+    // The lifted elements (the video, or the <iframe> on the way to it) with their original attributes.
+    const lifted = new Map();
+    let token = null;
+    let watcher = null;
+    const put = (element, name, value) => (value === null ? element.removeAttribute(name) : element.setAttribute(name, value));
+    const dress = element => {
+      element.style.cssText = FILM_STYLE;
+      lifted.get(element).wearing = element.getAttribute("style");
+      if (element instanceof HTMLVideoElement && !element.controls) element.controls = true;
+    };
+    const restore = () => {
+      watcher?.disconnect();
+      watcher = null;
+      token = null;
+      for (const [element, original] of lifted) {
+        try {
+          if (element.matches(":popover-open")) element.hidePopover();
+        } catch { /* already out of the top layer */ }
+        put(element, "popover", original.popover);
+        put(element, "style", original.style);
+        if (element instanceof HTMLVideoElement) put(element, "controls", original.controls);
+      }
+      lifted.clear();
+    };
+    // Film mode broke from the page's side (the video or its frame was removed): leave it everywhere.
+    const end = () => {
+      const ended = token;
+      restore();
+      if (ended) ipcRenderer.send("fox:film:ended", ended);
+    };
+    const keepUp = element => {
+      if (element.getAttribute("popover") !== "manual") element.setAttribute("popover", "manual");
+      if (element.getAttribute("style") !== lifted.get(element).wearing) dress(element);
+      if (element instanceof HTMLVideoElement && !element.controls) element.controls = true;
+      if (!element.matches(":popover-open")) element.showPopover();
+    };
+    const start = (next, element) => {
+      restore();
+      try {
+        lifted.set(element, { style: element.getAttribute("style"), popover: element.getAttribute("popover"), controls: element.getAttribute("controls") });
+        if (element.matches(":popover-open")) element.hidePopover();
+        element.setAttribute("popover", "manual");
+        dress(element);
+        element.showPopover();
+      } catch {
+        restore();
+        return false;
+      }
+      token = next;
+      // The page's player may restyle the element, drop its controls or close the popover: put ours back.
+      // Removing the element (or the frame holding it) ends film mode.
+      watcher = new MutationObserver(records => {
+        if ([...lifted.keys()].some(item => !item.isConnected)) return end();
+        for (const { target } of records) {
+          if (!lifted.has(target)) continue;
+          try { keepUp(target); } catch { return end(); }
+        }
+      });
+      watcher.observe(document, { childList: true, subtree: true });
+      watcher.observe(element, { attributes: true, attributeFilter: ["style", "popover", "controls"] });
+      element.addEventListener("toggle", event => {
+        if (token !== next || event.newState !== "closed" || !lifted.has(element)) return;
+        try { keepUp(element); } catch { end(); }
+      });
+      if (element instanceof HTMLVideoElement) {
+        try { element.focus({ preventScroll: true }); } catch { /* the frame may not take focus */ }
+      }
+      return true;
+    };
+    const entered = (next, ok) => {
+      if (ok && !isTop) window.parent.postMessage({ squelchFilm: next }, "*");
+      ipcRenderer.send("fox:film:entered", next, ok);
+    };
+
+    // The frame holding the video.
+    ipcRenderer.on("fox:film:enter", (_event, next) => {
+      if (!validToken(next)) return;
+      const chosen = best();
+      entered(next, Boolean(chosen) && start(next, chosen.video));
+    });
+    // An ancestor frame: lift the <iframe> whose window sends the token. Its message may arrive before or
+    // after the main process's request, so both are kept for a moment.
+    const heard = new Map();
+    let awaiting = null;
+    const frameOf = source => {
+      const search = root => {
+        for (const element of root.querySelectorAll("iframe, frame, object")) {
+          try {
+            if (element.contentWindow === source) return element;
+          } catch { /* not a frame we can see into */ }
+        }
+        for (const host of root.querySelectorAll("*")) {
+          const found = host.shadowRoot ? search(host.shadowRoot) : null;
+          if (found) return found;
+        }
+        return null;
+      };
+      return search(document);
+    };
+    const liftFrame = () => {
+      const next = awaiting.token;
+      clearTimeout(awaiting.timer);
+      awaiting = null;
+      const element = frameOf(heard.get(next));
+      entered(next, Boolean(element) && start(next, element));
+    };
+    window.addEventListener("message", event => {
+      const next = event.data?.squelchFilm;
+      if (!validToken(next)) return;
+      // Squelch's own message: the page never sees it.
+      event.stopImmediatePropagation();
+      if (!event.source || event.source === window) return;
+      heard.set(next, event.source);
+      setTimeout(() => heard.delete(next), 5000);
+      if (awaiting?.token === next) liftFrame();
+    }, true);
+    ipcRenderer.on("fox:film:lift", (_event, next) => {
+      if (!validToken(next)) return;
+      restore();
+      if (awaiting) clearTimeout(awaiting.timer);
+      awaiting = { token: next, timer: setTimeout(() => { if (awaiting?.token === next) { awaiting = null; entered(next, false); } }, 4000) };
+      if (heard.has(next)) liftFrame();
+    });
+    ipcRenderer.on("fox:film:leave", (_event, ended) => {
+      if (awaiting?.token === ended) {
+        clearTimeout(awaiting.timer);
+        awaiting = null;
+      }
+      if (token === ended) restore();
+    });
+
+    // F toggles film mode: a real, plain key press, not held down, not while typing. The key is taken from
+    // the page only in a frame that has the film (or is showing it); the main process checks the others.
+    window.addEventListener("keydown", event => {
+      if (!event.isTrusted || event.repeat || !plainKey(event) || event.shiftKey || String(event.key).toLowerCase() !== "f" || typing(event.target)) return;
+      if (token || best()) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+      }
+      ipcRenderer.send("fox:film:key");
+    }, true);
+
+    // Whether this frame has a film (for the toolbar button and for routing), reported only on change.
+    const NOTHING = JSON.stringify({ available: false, playing: false, area: 0 });
+    let reported = NOTHING;
+    let queued = null;
+    let watchingPage = null;
+    const report = () => {
+      queued = null;
+      const chosen = best();
+      const state = chosen ? { available: true, playing: chosen.playing, area: Math.round(chosen.rect.width * chosen.rect.height) } : JSON.parse(NOTHING);
+      // Once a page has had a video, videos coming and going are noticed without a media event.
+      if (videos.length && !watchingPage) {
+        watchingPage = new MutationObserver(() => schedule());
+        watchingPage.observe(document, { childList: true, subtree: true });
+      }
+      const text = JSON.stringify(state);
+      if (text === reported) return;
+      reported = text;
+      ipcRenderer.send("fox:film:videos", state);
+    };
+    const schedule = () => { if (!queued) queued = setTimeout(report, 300); };
+    const resizes = typeof ResizeObserver === "function" ? new ResizeObserver(() => schedule()) : null;
+    const seen = new WeakSet();
+    for (const name of ["loadstart", "loadedmetadata", "play", "playing", "pause", "ended", "emptied", "resize"]) {
+      document.addEventListener(name, event => {
+        if (!(event.target instanceof HTMLVideoElement)) return;
+        if (resizes && !seen.has(event.target)) {
+          seen.add(event.target);
+          resizes.observe(event.target);
+        }
+        schedule();
+      }, true);
+    }
+    for (const name of ["resize", "scroll"]) window.addEventListener(name, () => { if (videos.length || reported !== NOTHING) schedule(); }, { passive: true });
+    whenReady(schedule);
+    window.addEventListener("load", schedule);
+  }
+}
+/* film-mode:end */
 
 /* Pop-up and overlay blocker, like PopUpOFF: newsletter and sign-up prompts, "turn off your ad blocker" walls
    and similar overlays that cover the page get removed, and scrolling the site switched off comes back.
