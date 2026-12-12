@@ -38,12 +38,13 @@ function checker({ answers = [answer(release("v0.2.0"))], mode = "notify", versi
   return { instance, net, state, store, clock, offers };
 }
 
-test("the mode defaults to notify and ignores unknown values", () => {
-  assert.equal(releaseModeOf({}), "notify");
+test("the mode defaults to automatic updates and ignores unknown values", () => {
+  assert.equal(releaseModeOf({}), "auto");
   assert.equal(releaseModeOf({ updates: { mode: "off" } }), "off");
   assert.equal(releaseModeOf({ updates: { mode: "notify" } }), "notify");
-  // The private edition's modes mean nothing here.
-  assert.equal(releaseModeOf({ updates: { mode: "auto" } }), "notify");
+  assert.equal(releaseModeOf({ updates: { mode: "auto" } }), "auto");
+  // The private edition's other mode means nothing here.
+  assert.equal(releaseModeOf({ updates: { mode: "ask" } }), "auto");
 });
 
 test("versions compare by semver precedence", () => {

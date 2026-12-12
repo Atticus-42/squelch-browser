@@ -272,10 +272,11 @@
       </section>
       <section id="updates">
         <h2>Updates</h2>
-        <p>Squelch asks GitHub for the latest release about once a day and tells you once when a newer version is out. It sends nothing about you or your browsing (GitHub sees your IP address, as any website does), and it never installs anything by itself: you choose when to download it and run the installer; your tabs and settings stay.</p>
+        <p>Squelch asks GitHub for the latest release about once a day. When a newer version is out, it downloads it in the background, checks that it carries the Squelch project's signature, and installs it when you close Squelch; your tabs and settings stay, and nothing interrupts what you're doing. It sends nothing about you or your browsing (GitHub sees your IP address, as any website does). You can also choose to only be told, and install new versions yourself.</p>
         <div class="row"><label for="update-mode">Updates</label><select id="update-mode">
+        <option value="auto">Download and install updates automatically (recommended)</option>
         <option value="notify">Tell me when a new version is out</option>
-          <option value="off">Off</option>
+        <option value="off">Don't check</option>
         </select></div>
         <div class="row"><span id="update-status"></span></div>
         <p id="engine-status" class="hint-line"></p>

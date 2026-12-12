@@ -56,7 +56,7 @@ test("each entry says why, when and how to turn it off, and ids are unique", () 
     for (const field of ["purpose", "when", "off"]) assert.ok(typeof item[field] === "string" && item[field].length > 10, `${item.id}.${field}`);
     assert.ok(Array.isArray(item.hosts) && Array.isArray(item.files) && item.files.length > 0, item.id);
     assert.equal(typeof item.defaultOn, "boolean", item.id);
-    assert.ok(["both", "private"].includes(item.editions), item.id);
+    assert.ok(["both", "private", "public"].includes(item.editions), item.id);
   }
 });
 

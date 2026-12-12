@@ -749,9 +749,14 @@ await render();
 
 /* Updates */
 const UPDATE_STATUS = {
-unavailable: () => "Update notices are unavailable right now.",
-off: () => "Update notices are off. Choose Check for updates to look once.",
-available: info => `Squelch ${info.latest.version} is available (this is ${info.currentVersion}). Download it and run the installer; your tabs and settings stay.`,
+unavailable: () => "Updates are unavailable right now.",
+off: () => "Squelch doesn't check for updates. Choose Check for updates to look once.",
+available: info => info.installFailed
+? `Squelch ${info.latest.version} couldn't install itself (it was tried twice). Download it and run the installer; your tabs and settings stay.`
+: info.updateError
+? `Squelch ${info.latest.version} is available, but getting it ready didn't work: ${info.updateError} Squelch tries again later; you can also download it and run the installer yourself.`
+: `Squelch ${info.latest.version} is available (this is ${info.currentVersion}). Download it and run the installer; your tabs and settings stay.`,
+downloading: info => `Downloading Squelch ${info.latest.version} in the background… you can keep browsing.`,
   idle: () => "Squelch hasn't checked for updates yet.",
   checking: () => "Checking for updates…",
   current: info => `Squelch is up to date.${info.reason ? ` ${info.reason}` : ""}`,
@@ -778,7 +783,7 @@ function renderUpdates(info) {
   renderEngine(info.engine);
   const when = info.checkedAt ? ` Last checked ${new Date(info.checkedAt).toLocaleString()}.` : "";
   const build = info.current ? ` This Squelch: ${info.current.commit}${info.current.builtAt ? `, built ${new Date(info.current.builtAt).toLocaleDateString()}` : ""}.` : info.currentVersion ? ` This Squelch: ${info.currentVersion}.` : "";
-  document.querySelector("#update-status").textContent = `${(UPDATE_STATUS[info.status] ?? UPDATE_STATUS.idle)(info)}${info.status === "current" ? when : ""}${build}`;
+  document.querySelector("#update-status").textContent = `${(UPDATE_STATUS[info.status] ?? UPDATE_STATUS.idle)(info)}${info.status === "current" ? when : ""}${build}${info.note ? ` ${info.note}` : ""}`;
   document.querySelector("#update-mode").value = info.mode;
   document.querySelector("#update-mode").disabled = !info.available;
   document.querySelector("#update-check").disabled = !info.available || info.status === "checking" || info.status === "building";

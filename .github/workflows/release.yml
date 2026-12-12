@@ -1,5 +1,10 @@
 # Builds and publishes a release when a version tag is pushed (see RELEASING.md).
 # The tag (for example v0.2.0) must match the version in package.json.
+#
+# Two jobs. "build" installs the npm packages, tests and builds; it never sees the update signing
+# key. "publish" gets the built files, signs the update manifest and creates the release; it is the
+# only job with SQUELCH_UPDATE_SIGNING_KEY, and it installs no packages (sign-update.mjs needs only
+# Node and this repository), so no dependency's code ever runs next to the key.
 name: Release
 
 on:
@@ -7,10 +12,10 @@ on:
     tags: ['v*']
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
-  release:
+  build:
     runs-on: windows-latest
     timeout-minutes: 60
     steps:
@@ -42,6 +47,48 @@ jobs:
       - name: Build the installer, ZIP and checksums
         run: node scripts/build-installer.mjs --zip
 
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-files
+          path: dist/release
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      # Node only: no packages are installed or restored in this job.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Check the tag matches package.json
+        run: |
+          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          if ("v$version" -ne $env:GITHUB_REF_NAME) {
+            throw "Tag $env:GITHUB_REF_NAME does not match package.json version $version"
+          }
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-files
+          path: dist/release
+
+      # Writes squelch-update.json and its signature next to them: what installed copies of Squelch
+      # check before they update themselves. Without the secret (or with a key that does not match
+      # fox/update-key.mjs) this step fails, and so does the release: an unsigned release would
+      # leave every installed Squelch unable to update.
+      - name: Sign the update manifest
+        env:
+          SQUELCH_UPDATE_SIGNING_KEY: ${{ secrets.SQUELCH_UPDATE_SIGNING_KEY }}
+        run: node scripts/sign-update.mjs --dir dist/release
+
       - name: Create the GitHub release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -51,6 +98,6 @@ jobs:
           $assets = Get-ChildItem dist/release -File | ForEach-Object { $_.FullName }
           $options = @()
           # A version with a dash (0.2.0-beta.1) is a pre-release; GitHub's "latest release", which
-          # Squelch's update notice reads, skips those.
+          # Squelch's update check reads, skips those.
           if ($version -match '-') { $options += '--prerelease' }
           gh release create $env:GITHUB_REF_NAME @assets --title "Squelch Browser $version" --generate-notes --verify-tag @options

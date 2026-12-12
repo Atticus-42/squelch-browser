@@ -127,7 +127,7 @@ contextBridge.exposeInMainWorld("foxBrowser", Object.freeze({
   downloadMedia: (tabId, url) => ipcRenderer.invoke("fox:media:download", { tabId, url }),
   collectLinks: tabId => ipcRenderer.invoke("fox:links:collect", tabId),
   onClipboardOffer: listener => subscribe("fox:clipboard-offer", listener),
-  // Public edition: a newer release exists (see features/release-updates-ui.mjs).
+  // Public edition: a newer release exists, or is downloaded and ready (see features/release-updates-ui.mjs).
   onUpdateOffer: listener => subscribe("fox:update-offer", listener),
   openUpdateRelease: () => ipcRenderer.invoke("fox:update:open"),
   onState: listener => subscribe("fox:state", listener),

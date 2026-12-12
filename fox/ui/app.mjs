@@ -2329,12 +2329,15 @@ fox.onClipboardOffer?.(({ url, name }) => {
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => toastBox.classList.remove("show", "actionable"), 8000);
 });
-/* A newer release exists (public edition): one toast, with Download and Later. Nothing is fetched here;
-   Download opens the release page in a tab. */
-fox.onUpdateOffer?.(({ version }) => {
+/* A newer release (public edition), one toast either way. "is available" (Download, Later) when
+   Squelch only tells: Download opens the release page in a tab. "is ready" (Restart now, Later) when
+   Squelch has already downloaded and verified it: it installs on close, or now with a restart. */
+fox.onUpdateOffer?.(({ version, ready }) => {
   clearTimeout(toastTimer);
-  toastBox.replaceChildren(Object.assign(document.createElement("span"), { textContent: `Squelch ${String(version).slice(0, 40)} is available` }));
-  for (const [label, run] of [["Download", () => void fox.openUpdateRelease?.()], ["Later", () => {}]]) {
+  const name = `Squelch ${String(version).slice(0, 40)}`;
+  toastBox.replaceChildren(Object.assign(document.createElement("span"), { textContent: ready ? `${name} is ready. It installs when you close Squelch.` : `${name} is available` }));
+  const first = ready ? ["Restart now", () => void fox.runCommand?.("restart-to-update")] : ["Download", () => void fox.openUpdateRelease?.()];
+  for (const [label, run] of [first, ["Later", () => {}]]) {
     const button = Object.assign(document.createElement("button"), { type: "button", className: "toast-action", textContent: label });
     button.addEventListener("click", () => {
       run();

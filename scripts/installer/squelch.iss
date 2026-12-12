@@ -132,6 +132,9 @@ Root: HKCU; Subkey: "Software\RegisteredApplications"; ValueType: string; ValueN
 
 [Run]
 Filename: "{app}\{#ExeName}"; Description: "{cm:LaunchProgram,{#DisplayName}}"; Flags: nowait postinstall skipifsilent
+; Squelch's own updater (fox/release-update.mjs) installs silently. After "Restart to update" it
+; passes /RELAUNCH=1 so Squelch comes back; an update installed on close stays closed.
+Filename: "{app}\{#ExeName}"; Flags: nowait skipifnotsilent; Check: RelaunchRequested
 
 [Code]
 // True while a process started from ExePath is running. WMI matches the full path, so other
@@ -177,6 +180,12 @@ begin
     Sleep(250);
     Waited := Waited + 250;
   end;
+end;
+
+// /RELAUNCH=1 on the command line: start Squelch again after a silent install.
+function RelaunchRequested: Boolean;
+begin
+  Result := ExpandConstant('{param:RELAUNCH|0}') = '1';
 end;
 
 function InitializeSetup: Boolean;

@@ -217,3 +217,16 @@ test('the test identity of the installer shares nothing with a real install', ()
   // Closing and migration code that could reach a real install is left out of test builds.
   assert.match(script, /#ifndef Sandbox\r?\n\/\/ An install made with the ZIP/u);
 });
+
+test('squelch.iss starts Squelch again after a silent install only when the updater asks with /RELAUNCH=1', async () => {
+  const run = section('Run');
+  // The wizard's own "Launch" tick box never runs silently, and the updater's entry only runs silently.
+  assert.equal(run.filter((line) => /^Filename:/u.test(line)).length, 2);
+  assert.ok(run.some((line) => /Flags: nowait postinstall skipifsilent$/u.test(line)));
+  assert.ok(run.some((line) => /^Filename: "\{app\}\\\{#ExeName\}"; Flags: nowait skipifnotsilent; Check: RelaunchRequested$/u.test(line)));
+  assert.match(script, /function RelaunchRequested: Boolean;\r?\nbegin\r?\n\s+Result := ExpandConstant\('\{param:RELAUNCH\|0\}'\) = '1';/u);
+  // The switches Squelch passes are the ones this script understands.
+  const updater = await readFile(new URL('../fox/release-update.mjs', import.meta.url), 'utf8');
+  assert.match(updater, /"\/VERYSILENT", "\/SUPPRESSMSGBOXES", "\/NORESTART", "\/SP-", "\/NOCANCEL", "\/NORESTARTAPPLICATIONS"/u);
+  assert.match(updater, /"\/RELAUNCH=1"/u);
+});

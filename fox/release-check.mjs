@@ -1,13 +1,16 @@
-// Update notices for the public edition. Squelch asks GitHub once a day whether a newer release exists,
-// tells the person once ("Squelch 0.2.0 is available" with Download and Later), and never downloads or
-// installs anything itself. The one request is an unauthenticated GET of the "latest release" document:
-// no cookies, no account, no ID of any kind (GitHub sees an IP address, as any website would).
+// The release check of the public edition. Squelch asks GitHub once a day whether a newer release
+// exists. In "notify" mode it tells the person once ("Squelch 0.2.0 is available" with Download and
+// Later); in "auto" mode an installed Squelch then downloads and verifies the update itself (see
+// release-update.mjs), and anywhere else "auto" behaves like "notify". The check is one
+// unauthenticated GET of the "latest release" document: no cookies, no account, no ID of any kind
+// (GitHub sees an IP address, as any website would).
 // Everything here takes its network, clock and storage as arguments so it can be tested offline.
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 
-export const RELEASE_MODES = Object.freeze(["notify", "off"]);
-export const DEFAULT_RELEASE_MODE = "notify";
+export const RELEASE_MODES = Object.freeze(["auto", "notify", "off"]);
+// Like other browsers: updates install themselves unless the person chooses otherwise.
+export const DEFAULT_RELEASE_MODE = "auto";
 export const RELEASES_API = "https://api.github.com/repos/Atticus-42/squelch-browser/releases/latest";
 export const RELEASES_PAGE = "https://github.com/Atticus-42/squelch-browser/releases";
 // A scheduled check runs at most this often, however often Squelch is started.
@@ -61,10 +64,10 @@ export function releaseFromApi(json) {
 }
 
 // Resolves to { release } (null when the project has no release yet) or throws an Error with a short message.
-export async function fetchLatestRelease({ fetchImpl, timeoutMs = REQUEST_TIMEOUT_MS }) {
+export async function fetchLatestRelease({ fetchImpl, timeoutMs = REQUEST_TIMEOUT_MS, apiUrl = RELEASES_API }) {
   let response;
   try {
-    response = await fetchImpl(RELEASES_API, {
+    response = await fetchImpl(apiUrl, {
       headers: { Accept: "application/vnd.github+json" },
       credentials: "omit",
       cache: "no-store",
@@ -127,7 +130,7 @@ const validStored = saved => {
 /* Keeps the check state: when it last ran, the newest release it saw, and which version the person
    was already told about, so each version produces one notice. A scheduled check (checkIfDue) respects
    the mode and the daily limit; a manual check (check) is what "Check for updates" runs, any time. */
-export function createReleaseChecker({ currentVersion, fetchImpl, getMode, store, now = Date.now, onChange = () => {}, onAvailable = () => false, intervalMs = CHECK_INTERVAL_MS }) {
+export function createReleaseChecker({ currentVersion, fetchImpl, getMode, store, now = Date.now, onChange = () => {}, onAvailable = () => false, intervalMs = CHECK_INTERVAL_MS, apiUrl = RELEASES_API }) {
   let state = { status: "idle", checkedAt: null, latest: null, error: "", notified: "" };
   let busy = null;
 
@@ -175,7 +178,7 @@ export function createReleaseChecker({ currentVersion, fetchImpl, getMode, store
       // Failed attempts count too: even a flaky connection is asked at most once a day.
       const attemptedAt = now();
       try {
-        const { release } = await fetchLatestRelease({ fetchImpl });
+        const { release } = await fetchLatestRelease({ fetchImpl, apiUrl });
         state = { ...state, checkedAt: attemptedAt, latest: release };
         state.status = newer() ? "available" : "current";
         announce(manual);
@@ -194,17 +197,20 @@ export function createReleaseChecker({ currentVersion, fetchImpl, getMode, store
     return state.checkedAt === null || state.checkedAt > time || time - state.checkedAt >= intervalMs;
   };
 
-  async function checkIfDue() {
-    if (getMode() !== "notify" || busy) return snapshot();
-    if (!due()) {
-      // Nothing to ask GitHub, but a notice that couldn't be shown earlier can be shown now.
-      const before = state.notified;
-      announce(false);
-      if (state.notified !== before) await persist();
-      return snapshot();
-    }
-    return check();
+  // A notice that couldn't be shown earlier (no window yet, or an automatic update was being tried
+  // first) can be shown now, without asking GitHub anything.
+  async function announcePending() {
+    if (getMode() === "off" || busy) return snapshot();
+    const before = state.notified;
+    announce(false);
+    if (state.notified !== before) await persist();
+    return snapshot();
   }
 
-  return { load, check, checkIfDue, snapshot, isBusy: () => Boolean(busy), releaseUrl: () => (newer() ? state.latest.url : RELEASES_PAGE) };
+  async function checkIfDue() {
+    if (getMode() === "off" || busy) return snapshot();
+    return due() ? check() : announcePending();
+  }
+
+  return { load, check, checkIfDue, announcePending, snapshot, isBusy: () => Boolean(busy), releaseUrl: () => (newer() ? state.latest.url : RELEASES_PAGE) };
 }

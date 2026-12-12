@@ -16,7 +16,8 @@
 //   when      what triggers the request
 //   off       how it is switched off (the setting key, as shown in Settings), or what stops it
 //   defaultOn true when it happens on a fresh install with no action from the person
-//   editions  "both" or "private" (the public edition never contacts update servers)
+//   editions  "both", "private" or "public" (each edition has its own updater: the private one
+//             builds from its git checkout, the public one uses GitHub releases)
 //
 // Left out on purpose: anything on 127.0.0.1 (never leaves the PC), page navigation and the
 // subresources pages load, downloads the person starts, and the engine's own services inside Electron.
@@ -121,6 +122,16 @@ export const OUTBOUND_CONNECTIONS = Object.freeze([
     off: "Settings > Updates > Off (updates.mode).",
     defaultOn: true,
     editions: "private"
+  },
+  {
+    id: "release-updates",
+    hosts: ["api.github.com", "github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com"],
+    files: ["release-check.mjs", "release-update.mjs"],
+    purpose: "Ask GitHub which Squelch release is the latest and, with automatic updates, download that release's signed manifest and installer (GitHub redirects the download to its file storage on githubusercontent.com). Anonymous requests: no cookies, no account, no ID; nothing about you or your browsing is sent. An installer runs only if it carries the Squelch release key's signature.",
+    when: "The check: once a day, first about 2 minutes after start-up, and when you press Check for updates. The download: only after a check found a newer release, only with \"Download and install updates automatically\", and only in a Squelch set up with the installer (the ZIP edition and runs from source never download). Never in the private edition.",
+    off: "Settings > Updates > \"Tell me when a new version is out\" stops the downloads; \"Don't check\" stops the daily check too (updates.mode). Check for updates still looks once on request.",
+    defaultOn: true,
+    editions: "public"
   },
   {
     id: "extension-updates",
