@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 
 import { createBlocker, parseFilterList, siteOf } from "../content-blocker.mjs";
-import { cleanClickInfo, decideRedirect, decideWindowOpen, isBlankTarget, isTrustedHost } from "../popup-blocker.mjs";
+import { cleanClickInfo, decideRedirect, decideServerRedirect, decideWindowOpen, isBlankTarget, isTrustedHost } from "../popup-blocker.mjs";
 import { createPopupMatcher, evaluatePopupRules, parsePopupRule } from "../popup-rules.mjs";
 import { createTabManager } from "../tabs.mjs";
 
@@ -419,4 +419,56 @@ test("what the click really asked for still goes through", () => {
   assert.equal(hijack("https://search.example/?q=film", { type: "submit" }).reason, "form-submit");
   assert.equal(hijack("https://shop.example/cart", { type: "button", label: "Checkout" }).reason, "sign-in-or-pay");
   assert.equal(hijack("https://id.example/login?next=1", { type: "button", label: "Continue" }).reason, "sign-in-or-pay");
+});
+
+/* Server redirects of a page opened on the opener's own site */
+
+const serverRedirect = (destinationUrl, options = {}) => decideServerRedirect({
+  openerUrl: "https://stream.example/watch", startUrl: "https://stream.example/go/xyz", destinationUrl, now: 1000, newWindow: true,
+  click: { type: "button", hrefs: [], label: "Play", at: 900 }, ...options
+});
+const linkClick = (href, label = "") => ({ type: "link", hrefs: [href], label, at: 900 });
+
+test("a same-site address that the server redirects to an ad is refused", () => {
+  assert.equal(decideWindowOpen({ openerUrl: "https://stream.example/", targetUrl: "https://stream.example/go/xyz" }).watchRedirects, true);
+  assert.equal(serverRedirect("https://ads.example/land", { listed: true }).reason, "ad-redirect");
+  assert.equal(serverRedirect("https://ads.example/land", { listed: true, newWindow: false }).allow, false);
+  assert.equal(serverRedirect("https://ads.example/land", { listed: true, newWindow: false, click: linkClick("https://stream.example/go/xyz") }).allow, false);
+  assert.equal(serverRedirect("https://network.example/afu.php?zoneid=12345").allow, false, "a pop-under endpoint no list names");
+  assert.equal(serverRedirect("https://network.example/afu.php?zoneid=12345", { newWindow: false }).allow, false);
+});
+
+test("ordinary redirects, sign-ins, payments, downloads and outgoing links are let through", () => {
+  const allowed = (url, options) => assert.equal(serverRedirect(url, options).allow, true, url);
+  const long = "AbCdEf0123456789_abCdEf0123456789";
+  for (const newWindow of [true, false]) {
+    allowed("https://news.example/story", { newWindow });
+    allowed("https://stream.example/watch/1", { newWindow, listed: true });
+    allowed("https://accounts.google.com/o/oauth2/v2/auth?client_id=1", { newWindow, listed: true });
+    allowed(`https://sso.example/redirect/${long}`, { newWindow, startUrl: "https://stream.example/login" });
+    allowed(`https://bank.example/redirect/${long}`, { newWindow, click: { type: "button", hrefs: [], label: "Pay now", at: 900 } });
+    allowed(`https://bank.example/redirect/${long}`, { newWindow, click: { type: "submit", hrefs: [], label: "", at: 900 } });
+    allowed(`https://files.example/click/${long}/film.srt`, { newWindow });
+    allowed(`https://files.example/click/${long}`, { newWindow, startUrl: "https://stream.example/download/7" });
+    // A mail or video site's own outgoing-link address.
+    allowed(`https://click.shop.example/click/${long}`, { newWindow, startUrl: "https://stream.example/redirect?q=https%3A%2F%2Fshort.example%2Fa" });
+    allowed("https://ads.example/x", { newWindow, listed: true, listException: true });
+  }
+  const named = "https://stream.example/url?q=https%3A%2F%2Fads.example%2Fabout";
+  allowed("https://ads.example/about", { listed: true, startUrl: named, click: linkClick(named) });
+  // In the page's own tab a clicked link may go to a shop through an affiliate address, directly or not.
+  allowed("https://www.amazon.com/dp/1?tag=site-20", { newWindow: false, click: linkClick("https://stream.example/go/xyz") });
+});
+
+test("server redirects respect the switch and the allowed sites", () => {
+  for (const options of [{ prefs: { popupBlocker: false } }, { allowlist: ["stream.example"] }, { blockerAllowlist: ["stream.example"] }]) {
+    assert.equal(serverRedirect("https://ads.example/land", { listed: true, ...options }).allow, true);
+  }
+});
+
+test("tracker-list hosts, which sit between links and shops, can be left out of the ad host check", () => {
+  const blocker = createBlocker({ hosts: new Set(["ads.example", "clicks.example"]), trackerHosts: new Set(["clicks.example"]) });
+  assert.equal(blocker.isAdUrl("https://go.clicks.example/x"), true);
+  assert.equal(blocker.isAdUrl("https://go.clicks.example/x", { trackers: false }), false);
+  assert.equal(blocker.isAdUrl("https://go.ads.example/x", { trackers: false }), true);
 });

@@ -94,3 +94,9 @@ test("isFromPage matches the exact page, ignoring its token, and only its top fr
   assert.equal(senderIs({ sender: contents }, contents), true);
   assert.equal(senderIs({ sender: contents }, null), false);
 });
+
+test("only the browser UI can move a tab into its window", () => {
+  const source = shippedSource(join(foxDir, "main.mjs"));
+  const [handler] = registrations(source).filter(item => item.channel === '"fox:receive-tab"');
+  assert.match(handler.body.split("registerTabGroups")[0], /fromUi\(event\)/u, "a page in a tab must not be able to send this");
+});

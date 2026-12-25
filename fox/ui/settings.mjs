@@ -24,18 +24,6 @@ document.querySelector("#shortcut-list").replaceChildren(...SHORTCUT_LABELS.map(
 }));
 
 const settingsSearch = document.querySelector("#settings-search");
-function filterSettings() {
-  const words = settingsSearch.value.trim().toLowerCase().split(/\s+/u).filter(Boolean);
-  let visible = 0;
-  for (const section of document.querySelectorAll("main > section")) {
-    const show = words.every(word => section.textContent.toLowerCase().includes(word));
-    section.hidden = !show;
-    if (show) visible++;
-  }
-  document.querySelector("#no-matches").hidden = visible > 0;
-  if (typeof markCurrentSection === "function") markCurrentSection();
-}
-settingsSearch.addEventListener("input", filterSettings);
 
 const verticalTabsPref = document.querySelector("#pref-vertical-tabs");
 document.querySelector("#import-browser")?.addEventListener("click", () => void window.foxSettings.openImport?.());
@@ -96,29 +84,106 @@ function renderAppearance(appearance) {
   }
 }
 
-/* Category sidebar: one link per section, highlighting the one in view */
+/* Groups and sidebar: one group shows at a time, with its sections listed under it in the sidebar.
+   A search looks through every group at once. */
 const nav = document.querySelector("#settings-nav");
 const scroller = document.querySelector("#settings-scroll");
-const navLinks = [...document.querySelectorAll("main > section")].map((section, index) => {
-  if (!section.id) section.id = `section-${index}`;
-  const link = Object.assign(document.createElement("a"), { href: `#${section.id}`, textContent: section.querySelector("h2")?.textContent ?? "" });
-  link.addEventListener("click", event => {
+const settingsTitle = document.querySelector("#settings-title");
+let sectionCount = 0;
+const groups = [...document.querySelectorAll(".settings-group")].map(element => {
+  const label = element.querySelector(".group-name");
+  const group = { element, label, name: label.textContent, row: document.createElement("li"), list: document.createElement("ul") };
+  group.link = Object.assign(document.createElement("a"), { href: `#${element.id}`, className: "group-link", textContent: group.name });
+  group.link.addEventListener("click", event => {
     event.preventDefault();
-    section.scrollIntoView({ block: "start", behavior: "smooth" });
+    showGroup(group);
+    scroller.scrollTop = 0;
   });
-  nav.append(link);
-  return { link, section };
+  group.sections = [...element.querySelectorAll("section")].map(section => {
+    if (!section.id) section.id = `section-${sectionCount}`;
+    sectionCount++;
+    const heading = section.querySelector("h2");
+    heading.tabIndex = -1;
+    const link = Object.assign(document.createElement("a"), { href: `#${section.id}`, textContent: heading.textContent });
+    link.addEventListener("click", event => {
+      event.preventDefault();
+      goToSection(section, window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth");
+    });
+    const row = document.createElement("li");
+    row.append(link);
+    group.list.append(row);
+    return { section, heading, link, row };
+  });
+  group.row.append(group.link, group.list);
+  return group;
 });
+const navList = document.createElement("ul");
+navList.append(...groups.map(group => group.row));
+nav.append(navList);
+let activeGroup = groups[0];
+// The section last opened from the sidebar. A short group can't scroll it to the top, so it stays the
+// current one until the person scrolls by themselves.
+let openedSection = null;
+
+function filterSettings() {
+  const query = settingsSearch.value.trim().toLowerCase();
+  const words = query.split(/\s+/u).filter(Boolean);
+  let visible = 0;
+  for (const group of groups) {
+    let found = 0;
+    for (const { section, row } of group.sections) {
+      // data-search holds the names a section's settings used to be listed under.
+      const text = `${section.textContent} ${section.dataset.search ?? ""}`.toLowerCase();
+      const show = group.name.toLowerCase() === query || words.every(word => text.includes(word));
+      section.hidden = row.hidden = !show;
+      if (show) found++;
+    }
+    group.element.hidden = words.length ? !found : group !== activeGroup;
+    group.label.hidden = !words.length;
+    group.row.hidden = words.length > 0 && !found;
+    group.list.hidden = group.element.hidden;
+    if (!words.length && group === activeGroup) group.link.setAttribute("aria-current", "page");
+    else group.link.removeAttribute("aria-current");
+    visible += found;
+  }
+  settingsTitle.textContent = words.length ? "Search results" : activeGroup.name;
+  document.querySelector("#no-matches").hidden = visible > 0;
+  markCurrentSection();
+}
+settingsSearch.addEventListener("input", () => {
+  openedSection = null;
+  filterSettings();
+});
+
+function showGroup(group) {
+  activeGroup = group;
+  openedSection = null;
+  settingsSearch.value = "";
+  filterSettings();
+}
+
+// Focus follows, so the next Tab lands on the section's first control instead of the next sidebar link.
+function goToSection(section, behavior = "auto") {
+  openedSection = section;
+  section.querySelector("h2").focus({ preventScroll: true });
+  section.scrollIntoView({ block: "start", behavior });
+  markCurrentSection();
+}
+
 function markCurrentSection() {
   const top = scroller.getBoundingClientRect().top + 40;
-  const visible = navLinks.filter(({ section }) => !section.hidden);
-  const current = visible.findLast(({ section }) => section.getBoundingClientRect().top <= top) ?? visible[0];
-  for (const { link, section } of navLinks) {
-    link.classList.toggle("current", link === current?.link);
-    link.hidden = section.hidden;
+  const all = groups.flatMap(group => group.sections);
+  const visible = groups.filter(group => !group.element.hidden).flatMap(group => group.sections).filter(({ section }) => !section.hidden);
+  const current = visible.find(({ section }) => section === openedSection)
+    ?? visible.findLast(({ section }) => section.getBoundingClientRect().top <= top) ?? visible[0];
+  for (const item of all) {
+    if (item === current) item.link.setAttribute("aria-current", "true");
+    else item.link.removeAttribute("aria-current");
   }
 }
 scroller.addEventListener("scroll", markCurrentSection, { passive: true });
+for (const type of ["wheel", "pointerdown", "keydown"]) scroller.addEventListener(type, () => { openedSection = null; }, { passive: true });
+filterSettings();
 const TOOL_PREFS = [
   ["#pref-clean-links", "cleanLinks"], ["#pref-cookie-banners", "cookieBanners"], ["#pref-cookie-reject", "cookieReject"],
   ["#pref-sponsorblock", "sponsorBlock"], ["#pref-youtube-shorts", "youtubeHideShorts"],
@@ -375,10 +440,12 @@ document.querySelector("#gen-copy").addEventListener("click", async () => {
 void newPassword();
 window.foxSettings.onFocus?.(section => {
   const target = document.getElementById(String(section));
-  if (!target) return;
-  settingsSearch.value = "";
-  filterSettings();
-  target.scrollIntoView({ block: "start" });
+  const group = groups.find(({ element }) => element.contains(target));
+  if (!group) return;
+  showGroup(group);
+  const owner = target.closest("section");
+  if (owner) goToSection(owner);
+  else scroller.scrollTop = 0;
 });
 
 /* Privacy switches */

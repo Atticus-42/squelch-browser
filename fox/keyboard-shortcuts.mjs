@@ -100,7 +100,8 @@ export function createBrowserShortcutHandler({ tabManager, focusAddress, closeWi
       return true;
     }
     if (shiftPrimary && key === "t") {
-      tabManager.reopenClosedTab?.();
+      // The same command as the menu: it also brings back a window closed after the last tab was.
+      command("reopen-tab");
       return true;
     }
     if (plainPrimary && (key === "w" || key === "f4")) {

@@ -69,6 +69,19 @@ export function rankCommands(commands, query, recents = []) {
     .map(({ command }) => command);
 }
 
+// Most rows of each kind while something is typed. Commands come after these lists, so without a limit
+// enough matching bookmarks would push a command off the bar altogether.
+export const GROUP_LIMITS = Object.freeze({ tabs: 10, bookmarks: 10, archived: 5, split: 8 });
+const LEADING_COMMANDS = 3;
+
+// How many of the ranked commands go above tabs and bookmarks: those the query names from the start.
+export function leadingCommandCount(ranked, query) {
+  const text = String(query ?? "").trim().toLowerCase().split(/\s+/u).join(" ");
+  if (text.length < 2) return 0;
+  const named = ranked.filter(command => command.label.toLowerCase().startsWith(text)).length;
+  return Math.min(named, LEADING_COMMANDS);
+}
+
 // Moves the focus length left or right inside the one "Focus session" row.
 // Returns null at either end, so the arrow key can fall back to moving the text cursor.
 export function stepFocusChoice(index, direction) {

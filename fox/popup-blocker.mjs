@@ -107,7 +107,8 @@ function linkLeadsTo(click, target) {
 //   click: the last trusted click the page reported ({ type, hrefs, label, at }); now: milliseconds;
 //   prefs: { popupBlocker, contentBlocking }; allowlist: sites with pop-ups allowed; blockerAllowlist: Shield-off sites;
 //   rules: matchers from the filter lists' $popup rules.
-// Returns { allow, reason, watch }: `watch` asks the caller to close the new window if it later lands on an ad.
+// Returns { allow, reason, watch }: `watch` asks the caller to close the new window if it later lands on an ad;
+// `watchRedirects` asks it only to put the server's own redirects to decideServerRedirect.
 export function decideWindowOpen({ openerUrl, targetUrl, click = null, now = Date.now(), prefs = {}, allowlist = [], blockerAllowlist = [], rules = [] }) {
   const opener = httpUrl(openerUrl);
   // Squelch's own pages and anything that is not a web page: nothing to judge.
@@ -131,7 +132,8 @@ export function decideWindowOpen({ openerUrl, targetUrl, click = null, now = Dat
     if (verdict === "allow") return { allow: true, reason: "list-exception", watch: false };
   }
   if (isTrustedHost(target.href)) return { allow: true, reason: "trusted-host", watch: false };
-  if (siteOf(target.hostname) === openerSite) return { allow: true, reason: "same-site", watch: false };
+  // Allowed, but the site's own server can still send it on to an ad: see decideServerRedirect.
+  if (siteOf(target.hostname) === openerSite) return { allow: true, reason: "same-site", watch: false, watchRedirects: true };
 
   // A different site. Real links, form submits, and sign-in or payment buttons are what the user asked for.
   if (!recent) return { allow: false, reason: "no-gesture", watch: false };
@@ -186,4 +188,48 @@ export function decideRedirect({ openerUrl, destinationUrl, opened = null, click
   if (click.type === "link" && linkLeadsTo(click, destination)) return { allow: true, reason: "link-click" };
   if ((click.label && LABEL.test(click.label)) || AUTH_PATH.test(destination.pathname)) return { allow: true, reason: "sign-in-or-pay" };
   return { allow: false, reason: "click-hijack" };
+}
+
+// Does this address say itself that it leads to another site ("/redirect?q=https://shop.example/...")?
+// Returns those sites.
+function namedSites(url) {
+  return [...url.searchParams.values()].map(value => httpUrl(value)).filter(Boolean).map(named => siteOf(named.hostname)).filter(site => site !== siteOf(url.hostname));
+}
+
+const DOWNLOAD_PATH = /\/(?:downloads?|dl|files?|attachments?|export)(?:[/?#.]|$)/iu;
+const FILE_NAME = /\.(?!(?:html?|php\d?|aspx?|jsp|cgi)$)[a-z][a-z\d]{1,4}$/iu;
+
+// Decides one server redirect of a page that was opened at an address on the opener's own site ("/go/xyz"),
+// in a new tab or in the opener's tab. Only an address identified as an ad is refused; anything else goes on.
+//   click, now: the page's last click, and when the navigation started; newWindow: it opened a new tab;
+//   listed: the destination is on a listed ad host; listException: a filter list says to let it through.
+export function decideServerRedirect({ openerUrl, startUrl, destinationUrl, click = null, now = Date.now(), newWindow = false, prefs = {}, allowlist = [], blockerAllowlist = [], listed = false, listException = false }) {
+  const opener = httpUrl(openerUrl);
+  const start = httpUrl(startUrl);
+  const destination = httpUrl(destinationUrl);
+  if (!opener || !start || !destination) return { allow: true, reason: "not-a-web-page" };
+  if (prefs.popupBlocker === false) return { allow: true, reason: "disabled" };
+  const openerSite = siteOf(opener.hostname);
+  if (allowlist.includes(openerSite) || blockerAllowlist.includes(openerSite)) return { allow: true, reason: "allowlisted" };
+  const site = siteOf(destination.hostname);
+  if (site === openerSite) return { allow: true, reason: "same-site" };
+  if (listException) return { allow: true, reason: "list-exception" };
+  if (isTrustedHost(destination.href)) return { allow: true, reason: "trusted-host" };
+  const recent = fresh(click, now) ? click : null;
+  const clickedLink = recent?.type === "link" && recent.hrefs.some(href => sameAddress(href, start.href));
+  const named = namedSites(start);
+  // A real link that says where it goes is the same as a direct link there.
+  if (clickedLink && named.includes(site)) return { allow: true, reason: "named-link" };
+  if (listed) return { allow: false, reason: "ad-redirect" };
+  // The rest is recognised by its address alone, so whatever may be a sign-in, a payment, a sent form, a
+  // download or an outgoing link (a mail or video site's "/redirect?q=...") is let through.
+  if (!isAdDestination(destination)) return { allow: true, reason: "not-an-ad" };
+  if (named.length) return { allow: true, reason: "outgoing-link" };
+  if (recent?.type === "submit") return { allow: true, reason: "form-submit" };
+  if ((recent?.label && LABEL.test(recent.label)) || AUTH_PATH.test(start.pathname) || AUTH_PATH.test(destination.pathname)) return { allow: true, reason: "sign-in-or-pay" };
+  if (DOWNLOAD_PATH.test(start.pathname) || FILE_NAME.test(destination.pathname)) return { allow: true, reason: "download" };
+  // In the page's own tab, a clicked link (or no click at all) may go to such an address directly
+  // (decideRedirect), so it may by redirect too.
+  if (!newWindow && (!recent || clickedLink)) return { allow: true, reason: "own-tab" };
+  return { allow: false, reason: "ad-redirect" };
 }

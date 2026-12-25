@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -277,4 +278,37 @@ test("100 tabs with maximum-length history stay below 2 MB and retain the active
   assert.ok(Buffer.byteLength(JSON.stringify(session)) < 1_600_000);
   assert.equal(session.tabs[0].history.entries[session.tabs[0].history.index].url, entries[10].url);
   assert.ok(session.tabs[0].history.entries.length <= 20);
+});
+
+test("a session given as a function is built when the debounce runs, not on every call", async t => {
+  const dir = await mkdtemp(join(tmpdir(), "fox-session-lazy-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const filePath = join(dir, "session.json");
+  let fire = null;
+  const store = createSessionStore({ filePath, setTimer: callback => { fire = callback; return 1; }, clearTimer() {} });
+  let builds = 0;
+  let url = "https://one.example/";
+  const build = () => { builds++; return { tabs: [{ url }], activeIndex: 0 }; };
+  store.schedule(build);
+  store.schedule(build);
+  assert.equal(builds, 0);
+  assert.equal(store.pending(), true);
+  url = "https://two.example/";
+  fire();
+  assert.equal(builds, 1);
+  assert.equal(store.load().tabs[0].url, "https://two.example/", "the latest state is saved");
+  assert.equal(store.pending(), false);
+
+  // With nothing left to describe (every window gone) the saved file stays as it is.
+  store.schedule(() => null);
+  assert.equal(store.flush(), false);
+  assert.equal(store.pending(), false);
+  assert.equal(store.load().tabs[0].url, "https://two.example/");
+});
+
+test("main.mjs builds the session inside the store's timer and saves a closing window while it still exists", () => {
+  const main = readFileSync(new URL("../main.mjs", import.meta.url), "utf8");
+  const save = main.slice(main.indexOf("function saveSession()"), main.indexOf("function restoreTabs("));
+  assert.match(save, /sessionStore\?\.schedule\(\(\) => /u);
+  assert.match(main, /window\.on\("close", \(\) => \{[\s\S]{0,500}isOnlyNormalWindow\(win\)[\s\S]{0,200}sessionStore\.flush\(\)/u);
 });

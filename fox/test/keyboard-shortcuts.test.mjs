@@ -87,7 +87,7 @@ test("handles reopen, tab-number, address, and command-bar shortcuts", () => {
   }
 
   assert.deepEqual(calls, [
-    "reopen", "index:0", "index:-1", "focus-address", "focus-address", "reload:active",
+    "command:reopen-tab", "index:0", "index:-1", "focus-address", "focus-address", "reload:active",
     "command:command-bar", "command:bookmark", "command:copy-url", "command:toggle-bookmarks-bar",
     "command:toggle-vertical-tabs", "command:settings"
   ]);

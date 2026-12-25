@@ -4,6 +4,7 @@ import { mkdir, mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import * as nodeFs from "node:fs";
 import { createHistoryStore } from "../history-store.mjs";
 
 async function tempFile(t) {
@@ -141,4 +142,95 @@ test("revision moves only when the saved history really changes", async t => {
   const beforeClear = history.revision();
   history.clear();
   assert.notEqual(history.revision(), beforeClear);
+});
+
+// A store whose timer is run by hand and whose asynchronous file writes can be held back.
+async function held(t) {
+  const filePath = await tempFile(t);
+  const timers = [];
+  const gates = [];
+  const counts = { writes: 0, renames: 0 };
+  const fs = {
+    ...nodeFs,
+    renameSync: (from, to) => { counts.renames++; nodeFs.renameSync(from, to); },
+    promises: {
+      ...nodeFs.promises,
+      writeFile: async (...args) => {
+        counts.writes++;
+        await new Promise(resolve => gates.push(resolve));
+        return nodeFs.promises.writeFile(...args);
+      }
+    }
+  };
+  const history = createHistoryStore({ filePath, fs, setTimer: callback => { timers.push(callback); return timers.length; }, clearTimer() {} });
+  const tick = () => new Promise(resolve => setImmediate(resolve));
+  const release = async () => { while (!gates.length) await tick(); gates.shift()(); };
+  const saved = async () => JSON.parse(await readFile(filePath, "utf8")).entries.map(entry => entry.url);
+  const files = () => readdir(join(filePath, ".."));
+  return { history, timers, counts, release, saved, files, tick };
+}
+
+test("the debounced save writes off the main thread, one write at a time", async t => {
+  const { history, timers, counts, release, saved, files, tick } = await held(t);
+  history.record("https://one.example/");
+  const first = timers.at(-1)();
+  assert.equal(typeof first?.then, "function", "the timer's save does not block");
+  while (!counts.writes) await tick();
+  history.record("https://two.example/");
+  const second = timers.at(-1)();
+  await new Promise(resolve => setTimeout(resolve, 50));
+  assert.equal(counts.writes, 1, "the second save waits for the first");
+  await release();
+  await first;
+  await second;
+  // The first write started another for the change made meanwhile. Await it instead of reading the
+  // file in a loop, which would hold it open and make Windows refuse the replace.
+  const third = timers.at(-1)();
+  await release();
+  await third;
+  assert.deepEqual(await saved(), ["https://one.example/", "https://two.example/"]);
+  assert.deepEqual(await files(), ["history.json"]);
+});
+
+test("flush during a slow write saves everything and the older write never replaces it", async t => {
+  const { history, timers, release, saved, files } = await held(t);
+  history.record("https://one.example/");
+  const writing = timers.at(-1)();
+  history.record("https://two.example/");
+  assert.equal(history.flush(), true);
+  assert.deepEqual(await saved(), ["https://one.example/", "https://two.example/"]);
+  await release();
+  await writing;
+  assert.deepEqual(await saved(), ["https://one.example/", "https://two.example/"]);
+  assert.deepEqual(await files(), ["history.json"], "no temp files left");
+  assert.equal(history.flush(), false);
+});
+
+test("a failed background save stays dirty and the next flush retries", async t => {
+  const filePath = await tempFile(t);
+  await mkdir(filePath);
+  const logs = [];
+  let fire;
+  const history = createHistoryStore({ filePath, setTimer: callback => { fire = callback; return 1; }, clearTimer() {}, log: message => logs.push(message) });
+  history.record("https://example.com/");
+  await fire();
+  assert.equal(logs.length, 1);
+  await rm(filePath, { recursive: true });
+  assert.equal(history.flush(), true);
+});
+
+test("the recent list is kept until history changes", async t => {
+  const clock = { now: 10 * 86_400_000, reads: 0 };
+  const history = createHistoryStore({ filePath: await tempFile(t), now: () => { clock.reads++; return clock.now; }, setTimer: () => 1, clearTimer() {} });
+  history.record("https://one.example/", "One");
+  const first = history.recent(5);
+  const reads = clock.reads;
+  assert.deepEqual(history.recent(5), first);
+  assert.equal(clock.reads, reads, "not ranked again");
+  history.setTitle("https://one.example/", "Renamed");
+  assert.equal(history.recent(5)[0].title, "Renamed");
+  history.record("https://two.example/", "Two");
+  assert.equal(history.recent(5).length, 2);
+  history.removeUrls(["https://two.example/"]);
+  assert.equal(history.recent(5).length, 1);
 });

@@ -29,7 +29,7 @@ export const OUTBOUND_CONNECTIONS = Object.freeze([
     files: ["content-blocker.mjs"],
     purpose: "Download the ad, tracker, cookie-banner and annoyance filter lists (plain text files; nothing is sent about you).",
     when: "At start-up when the cached copy is older than 4 days, and when you press \"Update lists now\" in Settings > Privacy. Only the lists a switched-on protection needs.",
-    off: "Turn off Block ads and trackers, Hide cookie banners, the overlay blocker and the pop-up blocker (Settings > Privacy and Built-in tools); each list downloads only while a protection that uses it is on.",
+    off: "Turn off Block ads and trackers, Hide cookie banners, the overlay blocker and the pop-up blocker (Settings > Privacy, and Cookie banners and links); each list downloads only while a protection that uses it is on.",
     defaultOn: true,
     editions: "both"
   },
@@ -49,7 +49,7 @@ export const OUTBOUND_CONNECTIONS = Object.freeze([
     files: ["site-tools.mjs"],
     purpose: "Skip sponsor segments on YouTube. Only the first 4 characters of the video ID's SHA-256 are sent, with no cookies.",
     when: "When a YouTube video page loads.",
-    off: "Settings > Built-in tools > Skip sponsor segments (ui.sponsorBlock).",
+    off: "Settings > YouTube > Skip sponsor segments (ui.sponsorBlock).",
     defaultOn: true,
     editions: "both"
   },
@@ -59,7 +59,7 @@ export const OUTBOUND_CONNECTIONS = Object.freeze([
     files: ["youtube-tools.mjs"],
     purpose: "The dislike count shown next to YouTube's dislike button. The video ID is sent, with no cookies.",
     when: "When a YouTube video page is shown (answers are cached for 30 minutes).",
-    off: "Settings > Built-in tools > dislike count (ui.youtubeDislikes).",
+    off: "Settings > YouTube > dislike count (ui.youtubeDislikes).",
     defaultOn: true,
     editions: "both"
   },

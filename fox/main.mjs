@@ -28,6 +28,8 @@ import { bookmarksFromProfile, exportBookmarksHtml, findBrowserProfiles, history
 import { ANNOYANCE_LISTS, COOKIE_LISTS, createFilterListStore, parseFilterList, siteOf, wantedFilterLists } from "./content-blocker.mjs";
 import { cookieMatchesSite, cookieRemovalUrl, originsForSite, siteFromUrl, SITE_STORAGES } from "./site-data.mjs";
 import { createPopupMatcher } from "./popup-rules.mjs";
+import { createBlockerLoader } from "./blocker-loader.mjs";
+import { createPageStyles } from "./page-styles.mjs";
 import { buildContextMenuTemplate } from "./context-menu.mjs";
 import { AUTO_REFRESH_CHOICES, createAutoRefresher, refreshLabel, validRefreshSeconds } from "./auto-refresh.mjs";
 import { imageSearchUrl, IMAGE_SEARCH_ENGINES, validImageSearchEngine } from "./image-search.mjs";
@@ -74,8 +76,8 @@ import { bookmarksWindow, openBookmarkUrl, openBookmarksWindow, publishBookmarks
 import { hadRecentClick, popupNoticeFor, registerPopupBlocker, watchTabNavigations, windowOpenGate } from "./features/popup-ui.mjs";
 import { beginShieldPage, flushShield, openShieldWindow, recordShieldEvent, registerShield, resetShieldPage, shieldPage, startShield } from "./features/shield-ui.mjs";
 import { networkTotal } from "./shield-stats.mjs";
-import { browsingSessions, historyWindow, openHistoryWindow, registerHistoryPage } from "./features/history-page.mjs";
-import { archivedTabs, captureArchiveSafety, clearTabArchive, openArchiveWindow, registerTabArchive, startTabArchive, tidyTabs, trackArchiveDownload } from "./features/tab-archive-ui.mjs";
+import { browsingSessions, forgetEverywhere, historyWindow, openHistoryWindow, registerHistoryPage } from "./features/history-page.mjs";
+import { archivedTabs, captureArchiveSafety, openArchiveWindow, registerTabArchive, startTabArchive, tidyTabs, trackArchiveDownload } from "./features/tab-archive-ui.mjs";
 import { archiveHours } from "./tab-archive.mjs";
 import { registerBackup } from "./features/backup-ui.mjs";
 import { registerUpdates, restartToUpdate, startUpdates, updateSummary } from "./features/updates-ui.mjs";
@@ -429,17 +431,27 @@ function scheduleStatePublish() {
   }, 400);
 }
 
+// The saved lists are put to use first; downloads follow in the background and are swapped in.
+let blockerLoader = null;
 async function loadContentBlocker({ update = false } = {}) {
-  // Nothing is downloaded for a protection that is off (a person pressing "Update lists now" gets all).
-  const wanted = wantedFilterLists(uiPrefs(await settingsStore.load()));
-  if (update || (wanted.filters && await filterListStore.needsUpdate())) await filterListStore.update();
-  if (update || (wanted.cookies && await cookieListStore.needsUpdate())) await cookieListStore.update();
-  if (update || (wanted.annoyances && await annoyanceListStore.needsUpdate())) await annoyanceListStore.update();
-  contentBlocker = await filterListStore.load() ?? contentBlocker;
-  cookieBlocker = await cookieListStore.load() ?? cookieBlocker;
-  annoyanceBlocker = await annoyanceListStore.load() ?? annoyanceBlocker;
-  blockerListsUpdatedAt = contentBlocker ? new Date().toISOString() : null;
-  await publishBrowserState();
+  blockerLoader ??= createBlockerLoader({
+    stores: { filters: filterListStore, cookies: cookieListStore, annoyances: annoyanceListStore },
+    // Nothing is downloaded for a protection that is off (a person pressing "Update lists now" gets all).
+    wanted: async () => wantedFilterLists(uiPrefs(await settingsStore.load())),
+    onLoaded: (name, blocker) => {
+      if (name === "filters") {
+        contentBlocker = blocker;
+        blockerListsUpdatedAt = new Date().toISOString();
+      } else if (name === "cookies") cookieBlocker = blocker;
+      else annoyanceBlocker = blocker;
+      // Pages that opened before these lists were ready get their hiding styles now.
+      for (const win of browserWindows) {
+        for (const { view } of win.tabManager?.getTabViews() ?? []) if (view?.webContents) void pageStyles.refresh(view.webContents).catch(() => {});
+      }
+    },
+    onSettled: () => publishBrowserState()
+  });
+  await blockerLoader.load({ update });
   return Boolean(contentBlocker);
 }
 
@@ -614,8 +626,17 @@ function setupSession(target) {
   void refreshBlockerSettings();
   blockerSettingsListeners.add(refreshBlockerSettings);
   target.webRequest.onBeforeRequest({ urls: ["http://*/*", "https://*/*", "ws://*/*", "wss://*/*"] }, (details, callback) => {
+    if (!isPageContents(details.webContents)) return callback({});
+    // At startup a page waits, for a short limited time, until the saved filter lists are in use.
+    const hold = blockingOn || cookieBannersOn || overlayBlockerOn ? blockerLoader?.hold() : null;
+    if (!hold) return judgeRequest(details, callback);
+    void hold.then(() => {
+      if (!details.webContents || details.webContents.isDestroyed()) return callback({ cancel: true });
+      judgeRequest(details, callback);
+    }).catch(() => callback({}));
+  });
+  const judgeRequest = (details, callback) => {
     const contents = details.webContents;
-    if (!isPageContents(contents)) return callback({});
     if (details.resourceType === "mainFrame" && interceptFocus(contents, details.url)) return callback({ cancel: true });
     // Clean links: page loads go straight to the address without tracking parameters.
     if (details.resourceType === "mainFrame") {
@@ -650,7 +671,7 @@ function setupSession(target) {
     recordShieldEvent(contents.id, category || (annoyance ? "ads" : "consent"), new URL(details.url).hostname, target === session.fromPartition(PRIVATE_PARTITION));
     scheduleStatePublish();
     callback({ cancel: true });
-  });
+  };
   // PDFs open in Squelch's PDF editor (pdf.js) instead of Chromium's read-only viewer.
   target.webRequest.onHeadersReceived({ urls: ["http://*/*", "https://*/*"] }, (details, callback) => {
     callback(interceptPdf(details, pdfEditorOn) ? { cancel: true } : {});
@@ -1054,6 +1075,11 @@ async function createBrowserWindow({ isPrivate = false, position = null } = {}) 
       }
       // A window whose last tab closed goes away, like Chrome.
       if (!state.tabs.length && !win.closed && browserWindows.has(win) && win.started) {
+        // A save still waiting would find no tabs here. Keep the one that closed the only window.
+        const last = win.tabManager.listClosedTabs()[0];
+        if (last && restoreSessionPref && !win.isPrivate && sessionStore?.pending() && isOnlyNormalWindow(win)) {
+          sessionStore.schedule({ tabs: [{ url: last.url, title: last.title }], activeIndex: 0 });
+        }
         win.fox.window.close();
         return;
       }
@@ -1099,7 +1125,14 @@ async function createBrowserWindow({ isPrivate = false, position = null } = {}) 
     void publishBrowserState();
   });
   win.fox.window.on("close", () => {
-    if (!quitting && !win.isPrivate) rememberClosedWindow(win);
+    if (!quitting && !win.isPrivate) {
+      rememberClosedWindow(win);
+      // Squelch quits after the only window, when its tabs are gone, so write them now.
+      if (isOnlyNormalWindow(win) && win.tabManager.getState().tabs.length) {
+        saveSession();
+        sessionStore.flush();
+      }
+    }
     if (!quitting) return;
     saveSession();
     sessionStore.flush();
@@ -1160,6 +1193,8 @@ async function newBrowserWindow() {
 }
 
 const isPrivateTab = tabId => tabRouter.allTabs().find(tab => tab.id === tabId)?.workspaceId === PRIVATE_WORKSPACE;
+// The session tells even when the tab isn't listed (being created, moved or closed).
+const isPrivatePage = contents => contents.session === session.fromPartition(PRIVATE_PARTITION) || isPrivateTab(tabManager.getTabIdForWebContents(contents));
 let privateWasOpen = false;
 
 // Private browsing opens in its own window (one at a time), like Chrome's incognito window.
@@ -1333,19 +1368,17 @@ function sponsorCategoriesOf(settings) {
 }
 
 // Styles are attached to each new document, so they're added on every page load.
-async function applyPageStyles(contents, url) {
-  if (contents.isDestroyed()) return;
-  let host = "";
-  try { host = new URL(url).hostname; } catch { return; }
-  if (!/^https?:/u.test(url)) return;
+const pageStyles = createPageStyles({ sheetsFor: pageSheets });
+async function pageSheets(url) {
+  const host = new URL(url).hostname;
   const settings = await settingsStore.load();
   const prefs = uiPrefs(settings);
-  const sheets = [];
-  if (prefs.contentBlocking && contentBlocker && !(settings.blockerAllowlist ?? []).includes(siteOf(host))) sheets.push(contentBlocker.cosmeticCss(host));
-  if (prefs.cookieBanners && cookieBlocker && !(settings.blockerAllowlist ?? []).includes(siteOf(host))) sheets.push(cookieBlocker.cosmeticCss(host));
-  if (prefs.overlayBlocker && annoyanceBlocker && !(settings.blockerAllowlist ?? []).includes(siteOf(host)) && !(settings.popupAllowlist ?? []).includes(siteOf(host))) sheets.push(annoyanceBlocker.cosmeticCss(host));
-  if (prefs.youtubeHideShorts && isYouTube(url)) sheets.push(HIDE_SHORTS_CSS);
-  for (const css of sheets.filter(Boolean)) await contents.insertCSS(css, { cssOrigin: "user" }).catch(() => {});
+  const sheets = {};
+  if (prefs.contentBlocking && contentBlocker && !(settings.blockerAllowlist ?? []).includes(siteOf(host))) sheets.filters = contentBlocker.cosmeticCss(host);
+  if (prefs.cookieBanners && cookieBlocker && !(settings.blockerAllowlist ?? []).includes(siteOf(host))) sheets.cookies = cookieBlocker.cosmeticCss(host);
+  if (prefs.overlayBlocker && annoyanceBlocker && !(settings.blockerAllowlist ?? []).includes(siteOf(host)) && !(settings.popupAllowlist ?? []).includes(siteOf(host))) sheets.annoyances = annoyanceBlocker.cosmeticCss(host);
+  if (prefs.youtubeHideShorts && isYouTube(url)) sheets.shorts = HIDE_SHORTS_CSS;
+  return sheets;
 }
 
 async function runPageScripts(contents) {
@@ -2224,15 +2257,26 @@ async function reopenLastClosed() {
   return true;
 }
 
+// Every normal window is saved (private windows never are); the first one stays the main window.
+const sessionWindows = () => [...browserWindows].filter(win => !win.isPrivate && !win.closed && win.tabManager);
+const isOnlyNormalWindow = win => sessionWindows().length === 1 && sessionWindows()[0] === win;
+
 function saveSession() {
   // With restore turned off, keep no record of open tabs on disk.
   if (!restoreSessionPref) return sessionStore?.schedule({ tabs: [] });
-  // Every normal window is saved (private windows never are); the first one stays the main window.
-  const windows = [...browserWindows].filter(win => !win.isPrivate && !win.closed && win.tabManager);
-  if (!windows.length) return;
+  if (!sessionWindows().length) return;
+  // Reading every tab and its history is slow with many tabs, and this runs on every tab event,
+  // so it happens when the store's timer (or a flush) asks for it.
+  sessionStore?.schedule(() => currentSession());
+}
+
+function currentSession() {
+  const windows = sessionWindows();
+  // All closed, or closing with their last tab: keep what was saved.
+  if (!windows.some(win => win.tabManager.getState().tabs.length)) return null;
   const sessionOf = win => sessionFromState(win.tabManager.getState(), win === currentWindow ? split : win.split, id => win.tabManager.getSessionHistory(id));
   const [first, ...rest] = windows;
-  sessionStore?.schedule({ ...sessionOf(first), extraWindows: rest.map(sessionOf).filter(item => item.tabs.length) });
+  return { ...sessionOf(first), extraWindows: rest.map(sessionOf).filter(item => item.tabs.length) };
 }
 
 function restoreTabs(session) {
@@ -2268,7 +2312,7 @@ function watchingRow() {
 // engine changed. Tab events used to rebuild it (sorting all of history) every time.
 let newTabPageCache = { key: null, url: null };
 async function newTabPageUrl() {
-  // Continue watching: up to 6 long videos left unfinished, unless switched off (Settings > Pages and video).
+  // Continue watching: up to 6 long videos left unfinished, unless switched off (Settings > Films and video).
   const watching = cachedPageToolsSettings.prefs.continueWatching === false ? [] : watchingRow();
   const key = `${historyStore?.revision?.() ?? "none"}|${searchSettings.engine.url}|${watchProgress?.revision() ?? 0}|${watching.length ? "w" : "-"}`;
   if (historyStore?.revision && newTabPageCache.key === key) return newTabPageCache.url;
@@ -2663,9 +2707,9 @@ function registerIpc() {
   ipcMain.on("fox:watch:save", (event, data) => {
     const url = fromWatchPage(event);
     if (!url) return;
-    const result = watchProgress.record({ url, title: event.sender.getTitle(), position: Number(data?.position), duration: Number(data?.duration) });
+    const result = watchProgress.record({ url, title: event.sender.getTitle(), position: Number(data?.position), duration: Number(data?.duration), settled: data?.settled === true, startOver: data?.startOver === true });
     // A new tab opened next must already list this place.
-    if (result !== "ignored") void newTabPageUrl().then(next => { newTabUrl = next; });
+    if (result !== "ignored" && result !== "kept") void newTabPageUrl().then(next => { newTabUrl = next; });
   });
   ipcMain.handle("fox:watch:position", event => {
     const url = fromWatchPage(event);
@@ -2844,7 +2888,8 @@ function registerIpc() {
   ipcMain.handle("fox:detach-tab", (event, { id, x, y } = {}) => fromUi(event) && typeof id === "string"
     && moveTabToWindow(id, null, { position: Number.isFinite(x) && Number.isFinite(y) ? { x, y } : null }));
   ipcMain.handle("fox:receive-tab", (event, { id, index } = {}) => {
-    const target = windowForContents(event.sender);
+    // windowForContents also knows pages, so ask for the browser UI itself first.
+    const target = fromUi(event) ? windowForContents(event.sender) : null;
     return Boolean(target) && typeof id === "string" && moveTabToWindow(id, target, { index: Number.isInteger(index) ? index : null });
   });
   registerTabGroups();
@@ -3038,13 +3083,7 @@ function registerIpc() {
   });
   ipcMain.handle("fox:settings:clear-history", async event => {
     if (event.sender !== settingsWindow?.webContents) return { ok: false };
-    historyStore.clear();
-    clearTabArchive();
-    recentlyClosed?.clear();
-    watchProgress?.clear();
-    void updateJumpList();
-    newTabUrl = await newTabPageUrl();
-    await publishBrowserState();
+    await forgetEverywhere({ from: -Infinity });
     return { ok: true };
   });
   ipcMain.handle("fox:settings:set-ui-pref", (event, { name, value } = {}) =>
@@ -3187,7 +3226,7 @@ function wireTabEvents(view, win) {
   watchTabNavigations(view.webContents);
   const contentsId = view.webContents.id;
   view.webContents.on("did-finish-load", () => { void checkReaderable(view.webContents); });
-  view.webContents.on("did-navigate", (_event, url) => { void applyPageStyles(view.webContents, url); });
+  view.webContents.on("did-navigate", (_event, url) => { void pageStyles.navigated(view.webContents, url).catch(() => {}); });
   view.webContents.on("did-navigate", (_event, url, httpResponseCode) => {
     if (isMissingStatus(httpResponseCode) && cachedPageToolsSettings.prefs.waybackOffer !== false) offerArchivedCopy(view.webContents, url);
   });
@@ -3249,9 +3288,12 @@ function wireTabEvents(view, win) {
     for (const map of [loginPages, loginAttempts, loginUsernames, generatedPasswords]) map.delete(contentsId);
   });
   view.webContents.on("did-navigate", (_event, url) => {
-    if (!isPrivateTab(tabManager.getTabIdForWebContents(view.webContents))) historyStore.record(url, view.webContents.getTitle());
+    if (!isPrivatePage(view.webContents)) historyStore.record(url, view.webContents.getTitle());
   });
-  view.webContents.on("page-title-updated", (_event, title) => { historyStore.setTitle(view.webContents.getURL(), title); });
+  view.webContents.on("page-title-updated", (_event, title) => {
+    // A private tab must not touch history, not even the title of a page you also visited normally.
+    if (!isPrivatePage(view.webContents)) historyStore.setTitle(view.webContents.getURL(), title);
+  });
   view.webContents.on("found-in-page", (_event, result) => {
     if (tabManager.getActiveView() !== view || !fox?.uiView) return;
     fox.uiView.webContents.send("fox:find-result", { active: result.activeMatchOrdinal ?? 0, total: result.matches ?? 0 });
@@ -3268,6 +3310,7 @@ Object.defineProperties(ctx, {
   partitionFor: { get: () => partitionFor, configurable: true },
   popupMatchers: { get: () => popupMatchers, configurable: true },
   popupAdHost: { get: () => url => Boolean(contentBlocker?.isAdUrl(url)), configurable: true },
+  redirectAdHost: { get: () => url => Boolean(contentBlocker?.isAdUrl(url, { trackers: false })), configurable: true },
   allowPopupsOn: { get: () => allowPopupsOn, configurable: true },
   peekEnabled: { get: () => cachedPageToolsSettings.prefs.peek !== false, configurable: true },
   startSplit: { get: () => startSplit, configurable: true },
@@ -3289,6 +3332,8 @@ Object.defineProperties(ctx, {
   createBrowserWindow: { get: () => createBrowserWindow, configurable: true },
   newBrowserWindow: { get: () => newBrowserWindow, configurable: true },
   watchProgress: { get: () => watchProgress, configurable: true },
+  recentlyClosed: { get: () => recentlyClosed, configurable: true },
+  updateJumpList: { get: () => updateJumpList, configurable: true },
   updateSummary: { get: () => updateSummary, configurable: true },
   applySyncedSettings: { get: () => applySyncedSettings, configurable: true },
   refreshLoginIndex: { get: () => refreshLoginIndex, configurable: true },

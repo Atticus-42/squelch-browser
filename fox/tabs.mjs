@@ -270,8 +270,11 @@ export function createTabManager({ createWebContentsView, attachPageView, onStat
       }
       return { action: "deny" };
     });
+    // The tab's address before the redirects of the current load.
+    let beforeRedirects = null;
     contents.on?.("did-start-navigation", (event, _destination, isInPlace, isMainFrame) => {
       if (isMainFrame !== false) onNavigating(id);
+      if (isMainFrame !== false && !isInPlace) beforeRedirects = null;
     });
     // A page (or the page that opened this window) may not send the tab to data:, another site's blob:,
     // browser pages or files. Squelch's own loads don't pass through here.
@@ -284,7 +287,16 @@ export function createTabManager({ createWebContentsView, attachPageView, onStat
     });
     contents.on?.("will-redirect", (event, destination) => {
       if (!normalizeNavigationUrl(destination)) event.preventDefault();
-      else tab.url = destination;
+      else {
+        beforeRedirects ??= tab.url;
+        tab.url = destination;
+        // The pop-up blocker, listening after this, may cancel the redirect: the tab stays on its own page then.
+        queueMicrotask(() => {
+          if (!event?.defaultPrevented || tab.url !== destination || beforeRedirects === null) return;
+          tab.url = beforeRedirects;
+          publish();
+        });
+      }
     });
     contents.on?.("did-navigate", (_event, destination) => {
       settleAddress(tab, destination);
@@ -635,6 +647,11 @@ export function createTabManager({ createWebContentsView, attachPageView, onStat
     getGroup: groupId => (groups.has(groupId) ? { ...groups.get(groupId) } : null),
     // Recently closed tabs, newest first, for the history page.
     listClosedTabs: () => closed.slice().reverse().map(({ url, title, closedAt }, index) => ({ index, url, title, closedAt })),
+    // Clearing history also forgets the closed tabs `match` ({ url, title, closedAt }) picks.
+    forgetClosedTabs(match) {
+      const kept = closed.filter(entry => !match({ ...entry }));
+      closed.splice(0, closed.length, ...kept);
+    },
     reopenClosedAt(index) {
       const at = closed.length - 1 - index;
       if (!Number.isInteger(index) || at < 0 || at >= closed.length) return null;

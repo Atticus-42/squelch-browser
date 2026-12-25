@@ -173,7 +173,7 @@ async function removeUrls(urls) {
 }
 
 async function forgetSite(host) {
-  const sure = await ask(`Forget ${host}?`, "Removes every page from this site and its subdomains from history, and deletes its cookies and saved site data. You'll be signed out of it.", "Forget");
+  const sure = await ask(`Forget ${host}?`, "Removes every page from this site and its subdomains from history, Continue watching and recently closed tabs, and deletes its cookies and saved site data. You'll be signed out of it.", "Forget");
   if (!sure) return;
   const result = await api.forgetSite(host);
   if (!result?.ok) return toast(result?.error ?? "That didn't work.");

@@ -5,7 +5,7 @@ import { JSDOM } from "jsdom";
 import { appSource } from "./load-app.mjs";
 import {
   cleanRecents, DEFAULT_RECENT_COMMANDS, emptyQueryOrder, FOCUS_MINUTES, focusChoiceIndex, KEY_DUPLICATES,
-  rankCommands, recentCommandNames, rememberCommand, stepFocusChoice
+  leadingCommandCount, rankCommands, recentCommandNames, rememberCommand, stepFocusChoice
 } from "../ui/palette-model.mjs";
 
 const names = ["new-tab", "reopen-tab", "bookmark", "find", "settings", "zoom-in", "zoom-out", "reload", "back", "forward", "history", "privacy-report"];
@@ -200,4 +200,27 @@ test("the palette scrollbar is themed and has no arrow buttons", async () => {
   const css = await readFile(new URL("../ui/app.css", import.meta.url), "utf8");
   assert.match(css, /#palette-results::-webkit-scrollbar-button\s*\{\s*display:\s*none/u);
   assert.match(css, /#palette-results::-webkit-scrollbar-thumb/u);
+});
+
+test("only a command named exactly or from its start leads the results", () => {
+  const ranked = [{ label: "History" }, { label: "Clear browsing history" }];
+  assert.equal(leadingCommandCount(ranked, "history"), 1);
+  assert.equal(leadingCommandCount(ranked, "  Hist "), 1);
+  assert.equal(leadingCommandCount(ranked, "h"), 0, "one letter is not a name yet");
+  assert.equal(leadingCommandCount(ranked, "browsing"), 0);
+  assert.equal(leadingCommandCount(Array.from({ length: 9 }, () => ({ label: "New thing" })), "new"), 3);
+});
+
+test("many matching bookmarks and tabs never push a command off the list", async t => {
+  const many = prefix => Array.from({ length: 60 }, (_, index) => ({ id: `${prefix}${index}`, title: `history browsing ${prefix} ${index}`, url: `https://${prefix}${index}.example/` }));
+  const ui = await mount({ tabs: many("tab"), bookmarks: many("mark"), archivedTabs: many("old") });
+  t.after(() => ui.window.close());
+  ui.open();
+  ui.type("history");
+  const labels = ui.labels();
+  assert.ok(labels.indexOf("History") >= 0 && labels.indexOf("History") <= 2, "a command named by the query is at the top: " + labels.slice(0, 4).join(", "));
+  const count = word => labels.filter(label => label.startsWith(`history browsing ${word}`)).length;
+  assert.deepEqual([count("tab"), count("mark"), count("old")], [10, 10, 5]);
+  ui.type("browsing");
+  assert.ok(ui.labels().includes("Clear browsing data"), "a command that only contains the word is still listed");
 });

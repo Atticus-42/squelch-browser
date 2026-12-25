@@ -1,14 +1,20 @@
 /* Settings page layout (moved out of settings.html so its Content-Security-Policy can forbid inline styles). */
 html, body { height: 100%; background: var(--fox-bg); }
-body { display: grid; grid-template-columns: 232px minmax(0, 1fr); min-width: 780px; overflow: hidden; font-size: 14px; }
-/* Category sidebar, like Chrome's and Firefox's settings */
+body { display: grid; grid-template-columns: 232px minmax(0, 1fr); min-width: 0; overflow: hidden; font-size: 14px; }
+/* Sidebar: the six groups, with the open group's sections under it */
 #settings-nav { display: flex; flex-direction: column; gap: 2px; padding: 20px 12px; overflow-y: auto; background: var(--fox-chrome); border-right: 1px solid var(--fox-border); }
 #settings-nav .brand { display: flex; align-items: center; gap: 10px; margin: 0 6px 14px; font-size: 15px; font-weight: 600; }
 #settings-nav .brand img { width: 26px; height: 26px; }
-#settings-nav a { display: block; padding: 7px 12px; border-radius: 8px; color: var(--fox-muted); text-decoration: none; font-size: 13px; }
+#settings-nav ul { display: flex; flex-direction: column; gap: 2px; margin: 0; padding: 0; list-style: none; }
+#settings-nav li { margin: 0; }
+#settings-nav li ul { margin: 2px 0 8px 12px; padding-left: 8px; border-left: 1px solid var(--fox-border); }
+#settings-nav a { display: block; padding: 6px 12px; border-radius: 8px; color: var(--fox-muted); text-decoration: none; font-size: 13px; }
+#settings-nav a.group-link { padding: 8px 12px; color: var(--fox-text); font-size: 14px; font-weight: 600; }
 #settings-nav a:hover { background: var(--fox-surface-hover); color: var(--fox-text); }
-#settings-nav a.current { background: var(--fox-surface-hover); color: var(--fox-text); box-shadow: inset 3px 0 0 var(--fox-orange); }
-#settings-nav a[hidden] { display: none; }
+#settings-nav a[aria-current] { background: var(--fox-surface-hover); color: var(--fox-text); }
+#settings-nav a[aria-current="true"] { font-weight: 600; }
+#settings-nav a.group-link[aria-current] { box-shadow: inset 3px 0 0 var(--fox-orange); }
+.group-name { margin: 24px 0 0; font-weight: 600; color: var(--fox-text); }
 .extension-row { display: flex; align-items: center; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--fox-border); }
 .extension-row .extension-name { flex: 1; }
 .extension-error { color: var(--fox-danger); }
@@ -36,6 +42,7 @@ button:hover:not(:disabled) { border-color: var(--fox-rust); }
 #no-matches { color: var(--fox-faint); }
 /* Checkbox on the left, the description flowing as one paragraph (key hints stay inline). */
 .toggle { display: block; position: relative; padding-left: 30px; margin: 10px 0; line-height: 1.55; cursor: pointer; }
+.toggle small { display: block; color: var(--fox-faint); font-size: 12px; }
 .toggle input { position: absolute; left: 0; top: 2px; width: 18px; height: 18px; margin: 0; accent-color: var(--fox-orange); }
 .toggle kbd, #shortcut-list kbd { padding: 1px 6px; border: 1px solid var(--fox-border); border-radius: 4px; color: var(--fox-muted); font: 12px "Segoe UI", sans-serif; }
 .checks { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 0 0 8px 28px; }
@@ -99,6 +106,33 @@ input.short { flex: 0 0 150px; min-width: 120px; }
 .chip-list .empty, #translate-packs .empty { border: 0; padding: 0; color: var(--fox-faint); }
 input[type=password], input[type=email] { min-width: 220px; height: 36px; padding: 0 10px; background: var(--fox-input); border: 1px solid var(--fox-border); border-radius: 6px; color: var(--fox-text); }
 input[type=text]:focus, input[type=password]:focus, select:focus { border-color: var(--fox-orange); outline: none; }
+
+/* Narrow windows and high page zoom */
+select { max-width: 100%; }
+@media (max-width: 900px) {
+  body { grid-template-columns: 196px minmax(0, 1fr); }
+  #settings-nav { padding: 16px 8px; }
+  #settings-scroll { padding: 20px 20px 48px; }
+  .setting-row { flex-wrap: wrap; }
+  .credential-list li { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .keyword-list li { grid-template-columns: 70px minmax(0, 1fr) auto; }
+  .keyword-list .url { grid-column: 2 / -1; order: 1; }
+}
+@media (max-width: 640px) {
+  /* The groups become a row on top; sections are reached by scrolling or searching. */
+  body { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+  #settings-nav { padding: 8px 12px; border-right: 0; border-bottom: 1px solid var(--fox-border); }
+  #settings-nav .brand, #settings-nav li ul { display: none; }
+  #settings-nav ul { flex-direction: row; flex-wrap: wrap; }
+  #settings-scroll { padding: 12px 12px 40px; }
+  section { padding: 14px; }
+  #shortcut-list { grid-template-columns: minmax(0, 1fr); }
+  input[type=text], input[type=search], input[type=password], #extension-input, .generator code { min-width: 0; max-width: 100%; }
+}
+/* High contrast drops background colours and shadows, so the current item gets an outline. */
+@media (forced-colors: active) {
+  #settings-nav a[aria-current], .segmented button[aria-pressed="true"] { outline: 2px solid Highlight; outline-offset: -2px; }
+}
 
 /* Developer section */
 #developer .snippet { margin: 10px 0 14px; }

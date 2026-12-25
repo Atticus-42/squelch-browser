@@ -361,6 +361,14 @@ const overlayHost = ({ inFullscreen = false } = {}) => {
   return shadow;
 };
 
+/* When the person last pressed a key or a mouse button in this frame: tells their own pause or seek from
+   one the site made. Listens before the video keys below, which keep their keys from later listeners. */
+let lastInputAt = -Infinity;
+if (config?.resumeVideos || config?.youtubeAds) {
+  const noteInput = event => { if (event.isTrusted && (event.type !== "pointermove" || event.buttons)) lastInputAt = Date.now(); };
+  for (const name of ["pointerdown", "pointerup", "pointermove", "keydown"]) window.addEventListener(name, noteInput, { capture: true, passive: true });
+}
+
 /* YouTube, second line of defence: hide ad boxes and the "ad blockers aren't allowed" popup, and if
    an ad still starts, mute it, run it to its end and press Skip. */
 if (config?.youtubeAds && isTop) {
@@ -381,6 +389,24 @@ if (config?.youtubeAds && isTop) {
     // YouTube plays the ad and then the film in the same video element, so the film's speed is kept
     // while an ad runs fast and put back as soon as the ad ends.
     let rateBeforeAd = null;
+    // The anti-adblock popup pauses the video. It is started again once per popup, soon after it shows, and
+    // never when the pause was the person's own. YouTube can leave the popup's element in the page for good
+    // (hidden by the style above, which needs it there to hide the dimmed backdrop too), so finding it says
+    // nothing about a later pause.
+    const WARNING_MS = 10_000;
+    let warned = null; // the popup being dealt with: { element, film, until, resumed }
+    let pausedByPerson = false;
+    document.addEventListener("pause", event => { if (event.target instanceof HTMLVideoElement) pausedByPerson = Date.now() - lastInputAt < 500; }, true);
+    document.addEventListener("play", event => { if (event.target instanceof HTMLVideoElement) pausedByPerson = false; }, true);
+    const resumeAfterWarning = (video, adShowing) => {
+      const element = document.querySelector("ytd-enforcement-message-view-model");
+      if (!element || element.closest("tp-yt-paper-dialog")?.style.display === "none") { warned = null; return; }
+      const film = new URLSearchParams(location.search).get("v");
+      if (warned?.element !== element || warned.film !== film) warned = { element, film, until: Date.now() + WARNING_MS, resumed: false };
+      if (warned.resumed || Date.now() > warned.until || !video?.paused || adShowing || pausedByPerson) return;
+      warned.resumed = true;
+      void video.play().catch(() => {});
+    };
     const skip = () => {
       const player = document.querySelector("#movie_player, .html5-video-player");
       const video = player?.querySelector("video");
@@ -399,8 +425,7 @@ if (config?.youtubeAds && isTop) {
           rateBeforeAd = null;
         }
       }
-      // The anti-adblock popup pauses the video; start it again once the popup is hidden.
-      if (document.querySelector("ytd-enforcement-message-view-model") && video?.paused && !adShowing) void video.play().catch(() => {});
+      resumeAfterWarning(video, adShowing);
     };
     new MutationObserver(skip).observe(document.documentElement, { subtree: true, attributes: true, attributeFilter: ["class"], childList: true });
     setInterval(skip, 1000);
@@ -707,18 +732,33 @@ if (config?.videoSpeed) {
 
 /* Resume where you stopped: a video of 10 minutes or more remembers its place (every 10 s while it plays,
    on pause, and when the page is left), and next time offers "Resume from 42:17 · Start over" over the
-   video. Runs in every frame, so players inside iframes work too. Main files the place under the tab's
+   video. A film that plays by itself from the start does not replace the saved place: that takes the person
+   choosing, seeking, or watching on for some minutes. Runs in every frame, so players inside iframes work too. Main files the place under the tab's
    top page (a frame can't choose that), ignores Private tabs, and decides what is too short to keep. */
 if (config?.resumeVideos) {
   const MIN_DURATION = 600;
   const SAVE_EVERY_MS = 10_000;
-  const PROMPT_MS = 12_000;
+  const PROMPT_MS = 12_000; // then the offer shrinks to a small button
+  const SETTLED_SECONDS = 300; // watched on this long without a break means they want the new place
+  const SETTLED_SHARE = 0.2; // or this much of a shorter video
   const qualifies = video => video instanceof HTMLVideoElement && Number.isFinite(video.duration) && video.duration >= MIN_DURATION;
   let playing = null;
   let ticker = null;
+  const chosen = new WeakSet(); // videos whose place the person picked themselves
+  let ownSeekAt = -Infinity; // when the Resume or Start over button last moved a video
+  let playedAt = -Infinity;
+  const settled = video => {
+    if (chosen.has(video)) return true;
+    const at = video.currentTime;
+    for (let index = 0; index < video.played.length; index++) {
+      if (at < video.played.start(index) || at > video.played.end(index) + 1) continue;
+      return at - video.played.start(index) >= Math.min(SETTLED_SECONDS, video.duration * SETTLED_SHARE);
+    }
+    return false;
+  };
   const save = video => {
     if (!qualifies(video) || !(video.currentTime > 0)) return;
-    ipcRenderer.send("fox:watch:save", { position: Math.floor(video.currentTime), duration: Math.floor(video.duration) });
+    ipcRenderer.send("fox:watch:save", { position: Math.floor(video.currentTime), duration: Math.floor(video.duration), settled: settled(video) });
   };
   const clock = seconds => {
     const total = Math.max(0, Math.floor(seconds));
@@ -734,7 +774,10 @@ if (config?.resumeVideos) {
     try { saved = await ipcRenderer.invoke("fox:watch:position"); } catch { return; }
     const position = Number(saved?.position);
     // Not when this is another video than the one saved, or the person is already past that point.
-    if (!(position >= 30) || !video.isConnected || Math.abs(Number(saved.duration) - video.duration) > 30 || video.currentTime >= position - 5) return;
+    const page = location.href.split("#")[0];
+    const pointless = () => !video.isConnected || !(Math.abs(Number(saved.duration) - video.duration) <= 30)
+      || video.currentTime >= position - 5 || settled(video) || location.href.split("#")[0] !== page;
+    if (!(position >= 30) || pointless()) return;
     const host = document.createElement("squelch-resume-prompt");
     host.style.cssText = "all: initial; position: fixed; z-index: 2147483647; inset: auto; pointer-events: none;";
     const shadow = host.attachShadow({ mode: config.testing ? "open" : "closed" });
@@ -756,41 +799,77 @@ if (config?.resumeVideos) {
     dot.style.opacity = ".6";
     const startOver = choice("start-over", "Start over", false);
     bar.append(resume, dot, startOver);
-    shadow.append(bar);
+    // Screen readers announce text that appears in a status region already on the page.
+    const status = document.createElement("div");
+    status.setAttribute("role", "status");
+    status.style.cssText = "position: fixed; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;";
+    shadow.append(bar, status);
+    setTimeout(() => { status.textContent = `You stopped this video at ${clock(position)}. Resume and Start over buttons are available.`; }, 200);
     (document.documentElement ?? document).append(host);
     fullscreenHosts.add(host);
     if (document.fullscreenElement) syncFullscreenHosts();
     const place = () => {
       const rect = video.getBoundingClientRect();
+      bar.style.visibility = rect.width && rect.height ? "visible" : "hidden";
       bar.style.left = `${Math.min(Math.max(8, rect.left + 14), Math.max(8, innerWidth - bar.offsetWidth - 8))}px`;
       bar.style.top = `${Math.min(Math.max(8, rect.bottom - 76), Math.max(8, innerHeight - bar.offsetHeight - 8))}px`;
     };
     place();
-    const follow = setInterval(place, 300);
-    const shownAt = Date.now();
+    const follow = setInterval(() => { if (pointless()) close(); else place(); }, 300);
+    // After a while only a small button with the time stays; pointing at it or tabbing to it opens it again.
+    let shrinkTimer = null;
+    const resize = small => {
+      dot.style.display = startOver.style.display = small ? "none" : "";
+      resume.textContent = small ? `▶ ${clock(position)}` : `Resume from ${clock(position)}`;
+      resume.style.padding = small ? "3px 8px" : "6px 10px";
+      bar.style.padding = small ? "2px" : "5px 8px";
+      bar.style.opacity = small ? ".7" : "1";
+      place();
+    };
+    const shrinkIn = ms => {
+      clearTimeout(shrinkTimer);
+      shrinkTimer = setTimeout(() => { if (bar.matches(":hover") || shadow.activeElement) shrinkIn(ms); else resize(true); }, ms);
+    };
+    const open = () => { resize(false); shrinkIn(3000); };
+    resume.setAttribute("aria-label", `Resume from ${clock(position)}`);
+    bar.addEventListener("pointerenter", open);
+    bar.addEventListener("focusin", open);
+    shrinkIn(PROMPT_MS);
     let closed = false;
     const close = () => {
       if (closed) return;
       closed = true;
       clearInterval(follow);
-      clearTimeout(fade);
-      video.removeEventListener("seeking", onSeek);
+      clearTimeout(shrinkTimer);
+      video.removeEventListener("emptied", close);
+      bar.style.pointerEvents = "none";
       bar.style.opacity = "0";
       setTimeout(() => { fullscreenHosts.delete(host); host.remove(); }, 450);
     };
-    // The person moving the seek bar themselves means they chose; sites that seek once on load don't count.
-    const onSeek = () => { if (Date.now() - shownAt > 1000) close(); };
-    video.addEventListener("seeking", onSeek);
-    const fade = setTimeout(close, PROMPT_MS);
+    video.addEventListener("emptied", close); // another video in the same player gets its own offer
+    // Resume does not mark the place as chosen: if the player ignores the seek, the saved place survives.
     resume.addEventListener("click", () => {
-      video.removeEventListener("seeking", onSeek);
+      ownSeekAt = Date.now();
       video.currentTime = Math.min(position, video.duration);
       close();
     });
-    startOver.addEventListener("click", close);
+    startOver.addEventListener("click", () => {
+      ownSeekAt = Date.now();
+      chosen.add(video);
+      video.currentTime = 0;
+      ipcRenderer.send("fox:watch:save", { position: 0, duration: Math.floor(video.duration), startOver: true });
+      close();
+    });
   };
   const watch = (name, run) => document.addEventListener(name, event => { if (event.target instanceof HTMLVideoElement) run(event.target); }, true);
+  // A seek right after a key or mouse press is the person's own. Not one that follows the press that
+  // started playback (players often seek once then), nor the seek our own buttons make.
+  watch("seeking", video => {
+    const now = Date.now();
+    if (now - lastInputAt < 1000 && playedAt < lastInputAt && now - ownSeekAt > 1500) chosen.add(video);
+  });
   watch("play", video => {
+    playedAt = Date.now();
     playing = video;
     if (!ticker) ticker = setInterval(() => { if (playing && !playing.paused) save(playing); }, SAVE_EVERY_MS);
   });
@@ -801,7 +880,7 @@ if (config?.resumeVideos) {
   watch("ended", save);
   watch("loadedmetadata", offer);
   watch("durationchange", offer);
-  watch("emptied", video => prompted.delete(video));
+  watch("emptied", video => { prompted.delete(video); chosen.delete(video); });
   const leave = () => save(playing);
   window.addEventListener("pagehide", leave, true);
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") leave(); });

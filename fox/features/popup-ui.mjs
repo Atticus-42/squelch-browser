@@ -5,7 +5,7 @@ import { ipcMain } from "electron";
 
 import { ctx } from "../app-context.mjs";
 import { siteOf } from "../content-blocker.mjs";
-import { cleanClickInfo, decideRedirect, decideWindowOpen, GESTURE_MS, WATCH_MS, WATCH_NAVIGATIONS } from "../popup-blocker.mjs";
+import { cleanClickInfo, decideRedirect, decideServerRedirect, decideWindowOpen, GESTURE_MS, WATCH_MS, WATCH_NAVIGATIONS } from "../popup-blocker.mjs";
 import { evaluatePopupRules } from "../popup-rules.mjs";
 import { recordShieldEvent, shieldPage } from "./shield-ui.mjs";
 
@@ -50,6 +50,14 @@ function noteBlocked(tabId, contents, { url, openerUrl }) {
   void ctx.publishBrowserState();
 }
 
+// Closes a pop-up that turned out to be an ad, and gives the page that opened it the credit.
+function closePopup(win, { popupTabId, openerTabId, openerContents, openerUrl, url }) {
+  const tabs = win.tabManager;
+  if (tabs.getState().activeTabId === popupTabId && tabs.getState().tabs.some(tab => tab.id === openerTabId)) tabs.activateTab(openerTabId);
+  tabs.closeTab(popupTabId, { remember: false });
+  noteBlocked(openerTabId, openerContents, { url, openerUrl });
+}
+
 // A pop-up that opened blank, or at an address that redirects: if it lands on an ad within its first few
 // navigations, it is closed and the page that opened it gets the credit.
 function watchPopup(win, { popupTabId, popupContents, openerTabId, openerContents, openerUrl, click, openedAt }) {
@@ -78,10 +86,7 @@ function watchPopup(win, { popupTabId, popupContents, openerTabId, openerContent
     seen.add(url);
     if (isAd(url)) {
       stop();
-      const tabs = win.tabManager;
-      if (tabs.getState().activeTabId === popupTabId && tabs.getState().tabs.some(tab => tab.id === openerTabId)) tabs.activateTab(openerTabId);
-      tabs.closeTab(popupTabId, { remember: false });
-      noteBlocked(openerTabId, openerContents, { url, openerUrl });
+      closePopup(win, { popupTabId, openerTabId, openerContents, openerUrl, url });
     } else if (seen.size >= WATCH_NAVIGATIONS) stop();
   };
   const listeners = [
@@ -95,6 +100,29 @@ function watchPopup(win, { popupTabId, popupContents, openerTabId, openerContent
 // The last window each page was allowed to open from a click: { at, clickAt, targetSite }.
 const opens = new Map();
 const watchedTabs = new WeakSet();
+// Page loads that began at an address on the opener's own site and may still be redirected to an ad by the
+// server, by webContents id: { openerUrl, startUrl, click, at, popup? }. popup: how to close a new tab.
+const loads = new Map();
+
+// One server redirect of such a load. Cancelling it here means the ad address is never even requested.
+function judgeRedirect(knownTabId, contents, event, destinationUrl) {
+  const load = loads.get(contents.id);
+  if (!load) return;
+  const { prefs, blockerAllowlist, popupAllowlist } = setting();
+  const lists = prefs.contentBlocking !== false;
+  const rule = lists ? evaluatePopupRules(ctx.popupMatchers?.() ?? [], destinationUrl, load.openerUrl) : null;
+  const verdict = decideServerRedirect({
+    openerUrl: load.openerUrl, startUrl: load.startUrl, destinationUrl, click: load.click, now: load.at, newWindow: Boolean(load.popup),
+    prefs, allowlist: popupAllowlist, blockerAllowlist,
+    listed: lists && (rule === "block" || Boolean(ctx.redirectAdHost?.(destinationUrl))), listException: rule === "allow"
+  });
+  if (verdict.allow) return;
+  loads.delete(contents.id);
+  event.preventDefault?.();
+  if (load.popup) return load.popup.close(destinationUrl);
+  const tabId = knownTabId ?? ctx.tabIdOfContents?.(contents);
+  if (tabId) noteBlocked(tabId, contents, { url: destinationUrl, openerUrl: load.openerUrl });
+}
 
 // The tab-under trick: a click opens the real content in a new window and sends this tab to an ad.
 // A page that has just opened a window from a click may not send its own tab to another site from that same click.
@@ -112,16 +140,28 @@ function watchOwnTab(knownTabId, contents) {
       openerUrl, destinationUrl, opened: opens.get(contents.id) ?? null, click: clicks.get(contents.id) ?? null,
       now: Date.now(), prefs, allowlist: popupAllowlist, blockerAllowlist, adDestination
     });
-    if (verdict.allow) return;
+    if (verdict.allow) {
+      if (verdict.reason === "same-site") loads.set(contents.id, { openerUrl, startUrl: destinationUrl, click: clicks.get(contents.id) ?? null, at: Date.now() });
+      return;
+    }
     event.preventDefault();
     if (verdict.reason === "click-hijack") tellPage(contents);
     const tabId = knownTabId ?? ctx.tabIdOfContents?.(contents);
     if (tabId) noteBlocked(tabId, contents, { url: destinationUrl, openerUrl: contents.getURL() });
   });
+  contents.on("will-redirect", (event, legacyUrl, legacyInPlace, legacyMainFrame) => {
+    if ((event?.isMainFrame ?? legacyMainFrame) !== false) judgeRedirect(knownTabId, contents, event, event?.url ?? legacyUrl);
+  });
+  // Another load (a typed address, a bookmark) replaces the one being watched. This event comes before
+  // will-navigate, and for a new tab it may come before or after the tab is handed over, hence the comparison.
+  contents.on("did-start-navigation", (event, legacyUrl, legacyInPlace, legacyMainFrame) => {
+    if ((event?.isMainFrame ?? legacyMainFrame) === false || (event?.isSameDocument ?? legacyInPlace) === true) return;
+    if (loads.has(contents.id) && loads.get(contents.id).startUrl !== (event?.url ?? legacyUrl)) loads.delete(contents.id);
+  });
   // A new page in the tab starts with no click and no window opened: neither the tab-under rule nor a
   // notification prompt may lean on a click made on the page before.
-  contents.on("did-navigate", () => { opens.delete(contents.id); clicks.delete(contents.id); });
-  contents.once?.("destroyed", () => opens.delete(contents.id));
+  contents.on("did-navigate", () => { opens.delete(contents.id); clicks.delete(contents.id); loads.delete(contents.id); });
+  contents.once?.("destroyed", () => { opens.delete(contents.id); loads.delete(contents.id); });
 }
 
 // Every tab is watched from the start, so a page that sends itself to an ad network without a click is stopped too.
@@ -160,8 +200,16 @@ export function windowOpenGate(win) {
     return {
       action: blank ? "blank" : "open",
       opened: (popupTabId, popupContents) => {
-        if (!verdict.watch) return;
+        if (!verdict.watch && !verdict.watchRedirects) return;
         const contentsOfPopup = popupContents ?? win.tabManager.getTabViews().find(item => item.id === popupTabId)?.view.webContents;
+        if (verdict.watchRedirects) {
+          if (!contentsOfPopup || contentsOfPopup.isDestroyed?.()) return;
+          watchOwnTab(popupTabId, contentsOfPopup);
+          loads.set(contentsOfPopup.id, { openerUrl, startUrl: url, click, at: now, popup: {
+            close: adUrl => closePopup(win, { popupTabId, openerTabId: tabId, openerContents: contents, openerUrl, url: adUrl })
+          } });
+          return;
+        }
         watchPopup(win, { popupTabId, popupContents: contentsOfPopup, openerTabId: tabId, openerContents: contents, openerUrl, click, openedAt: now });
       }
     };

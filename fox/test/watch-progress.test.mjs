@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, rmSync, writeFileSync, readFileSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createWatchProgress, progressKey, WATCH_MAX_ENTRIES, WATCH_EXPIRY_MS } from "../watch-progress.mjs";
+import { createWatchProgress, finishedFrom, progressKey, WATCH_MAX_ENTRIES, WATCH_EXPIRY_MS } from "../watch-progress.mjs";
 
 const URL_A = "https://films.example/watch?ep=1";
 const base = { url: URL_A, title: "Episode 1", duration: 2700 };
@@ -40,14 +40,43 @@ test("short videos, early positions and bad numbers are ignored", () => {
   assert.equal(store.list().length, 1);
 });
 
-test("within the last two minutes counts as finished and deletes the entry", () => {
+test("the last two minutes or 5% count as finished and delete the entry", () => {
   const store = createWatchProgress({ filePath: null });
   store.record({ ...base, position: 1000 });
-  assert.equal(store.record({ ...base, position: 2700 - 121 }), "saved");
-  assert.equal(store.record({ ...base, position: 2700 - 120 }), "removed");
+  assert.equal(store.record({ ...base, position: 2700 - 136 }), "saved");
+  assert.equal(store.record({ ...base, position: 2700 - 135 }), "removed");
   assert.equal(store.get(URL_A), null);
   assert.equal(store.record({ ...base, position: 2700 - 60 }), "ignored", "nothing left to remove");
 });
+
+test("where the credits start: 2 minutes for short videos, 5% for films, never over 10 minutes", () => {
+  assert.equal(finishedFrom(600), 480, "a 10-minute video: 2 minutes, not 30 seconds");
+  assert.equal(finishedFrom(7200), 7200 - 360, "a 2-hour film: 6 minutes");
+  assert.equal(finishedFrom(36_000), 36_000 - 600, "a 10-hour video: 10 minutes, not 30");
+  const store = createWatchProgress({ filePath: null });
+  store.record({ ...base, duration: 7200, position: 5000 });
+  assert.equal(store.record({ ...base, duration: 7200, position: 6900 }), "removed", "stopped at the credits");
+});
+
+test("an earlier place replaces a later one only when the person settled on it", () => {
+  const store = createWatchProgress({ filePath: null });
+  store.record({ ...base, position: 1500 });
+  assert.equal(store.record({ ...base, position: 40 }), "kept");
+  assert.equal(store.get(URL_A).position, 1500);
+  assert.equal(store.record({ ...base, position: 1497 }), "saved", "a seek that lands just before is not going back");
+  assert.equal(store.record({ ...base, position: 1600 }), "saved", "further on needs no settling");
+  assert.equal(store.record({ ...base, position: 300, settled: true }), "saved");
+  assert.equal(store.get(URL_A).position, 300);
+  assert.equal(store.record({ ...base, duration: 3600, position: 40 }), "saved", "a different video at the same address");
+  assert.equal(store.record({ ...base, duration: 2700, position: 0, startOver: true }), "ignored", "starting over one video leaves another's place");
+  assert.equal(store.record({ ...base, duration: 3600, position: 0, startOver: true }), "removed");
+  assert.equal(store.get(URL_A), null);
+});
+
+test("a place saved by an older version inside the credits is dropped on load", () => withDir((_dir, filePath) => {
+  writeFileSync(filePath, JSON.stringify({ entries: [{ url: URL_A, title: "Credits", position: 6900, duration: 7200, updatedAt: Date.now() }] }));
+  assert.deepEqual(createWatchProgress({ filePath }).list(), []);
+}));
 
 test("YouTube is skipped, it remembers itself", () => {
   const store = createWatchProgress({ filePath: null });

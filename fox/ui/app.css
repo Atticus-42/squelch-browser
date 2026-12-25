@@ -1,7 +1,7 @@
 @import url("theme.css");
 #split-divider { position: fixed; z-index: 1; cursor: col-resize; touch-action: none; user-select: none; -webkit-app-region: no-drag; }
 #split-divider[hidden] { display: none; }
-#split-divider:hover, body.split-resizing #split-divider { background: var(--fox-accent-line); }
+#split-divider:hover, #split-divider:focus-visible, body.split-resizing #split-divider { background: var(--fox-accent-line); }
 body.split-resizing, body.split-resizing * { cursor: col-resize !important; user-select: none !important; }
 /* The page itself is a native view above this card's content area. */
 #peek-layer { position: fixed; z-index: 40; background: var(--fox-scrim); }

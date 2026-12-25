@@ -180,6 +180,10 @@ test("lists recently closed tabs and reopens any one of them", () => {
   tabs.reopenClosedAt(1);
   assert.equal(tabs.getState().tabs.at(-1).url, "https://one.example/");
   assert.deepEqual(tabs.listClosedTabs().map(tab => tab.url), ["https://two.example/"]);
+  tabs.forgetClosedTabs(tab => tab.url === "https://other.example/");
+  assert.equal(tabs.listClosedTabs().length, 1, "only what is asked for is forgotten");
+  tabs.forgetClosedTabs(tab => tab.url === "https://two.example/");
+  assert.deepEqual(tabs.listClosedTabs(), [], "clearing history forgets closed tabs too");
   assert.equal(tabs.reopenClosedAt(5), null);
 });
 
@@ -635,4 +639,18 @@ test("view-less tabs are serialized into the saved session with their address an
   assert.equal(session.tabs.length, 3);
   assert.equal(tabs.getTabViews().length, 1);
   void lazy; void withHistory;
+});
+
+test("a redirect that is cancelled, even after other hops, leaves the tab showing its own page's address", async () => {
+  const handlers = new Map();
+  const tabs = createTabManager({ attachPageView() {}, createWebContentsView: () => ({ setBounds() {}, webContents: {
+    loadURL() {}, on(name, handler) { handlers.set(name, handler); }, setWindowOpenHandler() {}
+  } }) });
+  tabs.createTab("https://stream.example/watch");
+  const redirect = async (url, defaultPrevented) => { handlers.get("will-redirect")({ defaultPrevented, preventDefault() {} }, url, false, true); await Promise.resolve(); };
+  handlers.get("did-start-navigation")({}, "https://stream.example/go", false, true);
+  await redirect("https://hop.example/", false);
+  assert.equal(tabs.getState().tabs[0].url, "https://hop.example/");
+  await redirect("https://ads.example/", true);
+  assert.equal(tabs.getState().tabs[0].url, "https://stream.example/watch");
 });

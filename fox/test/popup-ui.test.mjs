@@ -97,3 +97,54 @@ test("every tab is watched for a page sending itself to a listed ad host with no
   f.settings.prefs.contentBlocking = false;
   assert.equal(navigate("https://ads.example/landing"), false, "with content blocking off the list doesn't count");
 });
+
+test("a same-site pop-up that the server redirects to a listed ad host is closed before the ad loads", t => {
+  const f = fixture(t);
+  f.ctx.redirectAdHost = url => url.includes("ads.example");
+  const start = "https://www.streamex.hn/go/xyz";
+  const openGo = () => {
+    f.ipcMain.emit("fox:page-tools:click", { sender: f.opener }, { type: "button", label: "Play" });
+    const gate = f.api.windowOpenGate(f.win)({ tabId: "opener", contents: f.opener, url: start, blank: false });
+    assert.equal(gate.action, "open");
+    gate.opened("popup", f.popup);
+    f.popup.emit("did-start-navigation", { url: start, isMainFrame: true, isSameDocument: false });
+  };
+  const redirect = (url, isMainFrame = true) => { let prevented = false; f.popup.emit("will-redirect", { url, isMainFrame, isSameDocument: false, preventDefault: () => { prevented = true; } }); return prevented; };
+  openGo();
+  assert.equal(redirect("https://ads.example/frame", false), false, "a frame's redirect is not the page's");
+  assert.equal(redirect("https://hop.example/1"), false);
+  assert.equal(redirect("https://ads.example/land"), true, "also after an unlisted hop");
+  assert.deepEqual(f.closed.map(item => item.id), ["popup"]);
+  assert.equal(f.active(), "opener");
+  assert.equal(f.api.popupNoticeFor("opener", 1).host, "ads.example");
+  // Once the page has arrived, or another address is opened there, redirects are the user's own business.
+  openGo();
+  f.popup.emit("did-navigate", {}, "https://real.example/");
+  assert.equal(redirect("https://ads.example/land"), false);
+  openGo();
+  f.popup.emit("did-start-navigation", { url: "https://typed.example/", isMainFrame: true, isSameDocument: false });
+  assert.equal(redirect("https://ads.example/land"), false);
+  assert.equal(f.closed.length, 1);
+});
+
+test("a same-site navigation of the page's own tab that the server redirects to an ad is cancelled", t => {
+  const f = fixture(t);
+  f.ctx.redirectAdHost = url => url.includes("ads.example");
+  f.ctx.tabIdOfContents = () => "tab7";
+  const tab = Object.assign(new EventEmitter(), { id: 7, getURL: () => "https://stream.example/watch", isDestroyed: () => false });
+  f.api.watchTabNavigations(tab);
+  const emit = (name, url) => { let prevented = false; tab.emit(name, { url, isMainFrame: true, isSameDocument: false, preventDefault: () => { prevented = true; } }); return prevented; };
+  const go = url => { emit("did-start-navigation", url); return emit("will-navigate", url); };
+  assert.equal(go("https://stream.example/go/xyz"), false);
+  assert.equal(emit("will-redirect", "https://ads.example/land"), true);
+  assert.equal(f.counts.length, 1);
+  assert.equal(f.api.popupNoticeFor("tab7", 1).host, "ads.example");
+  go("https://stream.example/go/xyz");
+  assert.equal(emit("will-redirect", "https://shop.example/"), false);
+  // A typed address has no will-navigate, and may redirect wherever it likes.
+  emit("did-start-navigation", "https://short.example/a");
+  assert.equal(emit("will-redirect", "https://ads.example/land"), false);
+  f.settings.prefs.contentBlocking = false;
+  go("https://stream.example/go/xyz");
+  assert.equal(emit("will-redirect", "https://ads.example/land"), false, "with content blocking off the list doesn't count");
+});

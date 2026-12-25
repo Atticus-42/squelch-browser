@@ -139,8 +139,19 @@ export function createSessionStore({ filePath, delayMs = 1000, setTimer = setTim
     if (timer) clearTimer(timer);
     timer = null;
     if (!pending) return false;
-    const session = pending;
+    const source = pending;
     try {
+      let session = source;
+      if (typeof source === "function") {
+        const built = source();
+        // null: there is nothing left to describe, so the saved file stays.
+        if (!built) {
+          pending = null;
+          return false;
+        }
+        // Keep what was built, so a failed write is retried even after the windows are gone.
+        session = pending = sanitizeSession(built);
+      }
       write(session);
       if (pending === session) pending = null;
       return true;
@@ -157,11 +168,13 @@ export function createSessionStore({ filePath, delayMs = 1000, setTimer = setTim
       if (backup && hasTabs(backup.session)) return { ...backup.session, recovered: true };
       return main?.session ?? { tabs: [], activeIndex: 0 };
     },
+    // A function is called when the debounce runs, so frequent changes cost nothing until then.
     schedule(session) {
-      pending = sanitizeSession(session);
+      pending = typeof session === "function" ? session : sanitizeSession(session);
       if (timer) clearTimer(timer);
       timer = setTimer(flush, delayMs);
     },
+    pending: () => pending !== null,
     flush
   };
 }

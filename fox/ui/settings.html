@@ -16,15 +16,12 @@
     </nav>
     <div id="settings-scroll">
     <main>
-      <h1><img src="../assets/squelch.png" alt="">Squelch Browser settings</h1>
+      <h1><img src="../assets/squelch.png" alt=""><span id="settings-title">Look</span></h1>
       <input id="settings-search" type="search" placeholder="Search settings" aria-label="Search settings" autocomplete="off">
-      <p id="no-matches" hidden>No settings match your search.</p>
-      <section id="default-browser">
-        <h2>Default browser</h2>
-        <div class="setting-row"><span class="text"><strong id="default-browser-status" role="status" aria-live="polite">Checking…</strong><small>Windows asks you to confirm in its Default apps page.</small></span>
-          <button id="make-default" type="button">Make default…</button></div>
-        <p id="default-browser-note" class="hint-line" hidden></p>
-      </section>
+      <p id="no-matches" role="status" hidden>No settings match your search.</p>
+      <!-- Six groups, one shown at a time (settings.mjs). data-search holds the names a section's settings used to be under, so searching for those still finds them. -->
+      <div class="settings-group" id="group-look" role="group" aria-labelledby="group-look-name">
+      <p class="group-name" id="group-look-name" hidden>Look</p>
       <section id="appearance">
         <h2>Appearance</h2>
         <div class="setting-row"><span class="text"><strong>Theme</strong><small>Web pages that support it follow along.</small></span>
@@ -39,32 +36,166 @@
           </span></div>
         <div class="setting-row"><span class="text"><strong>Show bookmarks bar</strong><small><kbd>Ctrl+Shift+B</kbd> switches between Always and Only on new tabs.</small></span>
           <select id="bookmarks-bar-mode" aria-label="Show bookmarks bar"><option value="always">Always</option><option value="newtab">Only on new tabs</option><option value="never">Never</option></select></div>
-        <label class="toggle"><input id="pref-rounded-frame" type="checkbox"> Rounded page frame — pages float in a soft frame, like Arc and Zen</label>
+        <label class="toggle"><input id="pref-rounded-frame" type="checkbox"> Rounded page frame<small>Pages float in a soft frame, like Arc and Zen.</small></label>
+      </section>
+      <section id="websites" data-search="Built-in tools Search Dark mode">
+        <h2>Websites</h2>
+        <div class="row"><label for="default-zoom">Default page zoom</label><select id="default-zoom"></select></div>
+        <label class="toggle"><input id="pref-force-dark" type="checkbox"> Dark mode for every website<small>Like Dark Reader (uses Chromium's built-in dark mode).</small></label>
+        <div class="row"><span id="force-dark-status"></span><button id="restart-fox" type="button" hidden>Restart Squelch now</button></div>
+        <h3>Customized sites</h3>
+        <p>Change a site&#8217;s look or hide elements with the paintbrush in the address bar.</p>
+        <ul id="customized-sites" aria-label="Customized sites"></ul>
+      </section>
+      </div>
+      <div class="settings-group" id="group-watching" role="group" aria-labelledby="group-watching-name" hidden>
+      <p class="group-name" id="group-watching-name" hidden>Watching</p>
+      <section id="video" data-search="Built-in tools Pages and video">
+        <h2>Films and video</h2>
+        <label class="toggle"><input id="pref-film-mode" type="checkbox"> Film mode<small><kbd>F</kbd> (or the film button in the toolbar) makes the video fill the whole window, with the page, its ads and Squelch's toolbar hidden. <kbd>Esc</kbd> or <kbd>F</kbd> again leaves. Works for players embedded from other sites too.</small></label>
+        <label class="toggle"><input id="pref-resume-videos" type="checkbox"> Resume videos where you stopped<small>A long video (10 minutes or more) offers “Resume from 42:17 · Start over” next time you open its page. Kept on this PC for 60 days, never in private windows, not on YouTube.</small></label>
+        <label class="toggle"><input id="pref-continue-watching" type="checkbox"> Show Continue watching on new tabs<small>The last few videos you left unfinished, each with an x to forget it.</small></label>
+        <label class="toggle"><input id="pref-video-speed" type="checkbox"> Video speed controller on every site<small><kbd>A</kbd> slower and <kbd>D</kbd> faster by 0.1× (1.1, 1.2, 1.3…), <kbd>S</kbd> back to 1×, <kbd>G</kbd> your preferred speed, <kbd>Z</kbd>/<kbd>X</kbd> jump 10 s, <kbd>V</kbd> hides the speed badge. Works while a video is playing or under the mouse; each site remembers your speed.</small></label>
+        <label class="toggle"><input id="pref-auto-pip" type="checkbox"> Picture-in-picture when you switch tabs<small>A video playing with sound pops out, and goes back in when you return.</small></label>
+        <label class="toggle"><input id="pref-video-button" type="checkbox"> Show a “Download this video” button<small>On a video's top-right corner while you point at it. Not on services that protect their videos.</small></label>
+      </section>
+      <section id="youtube" data-search="Built-in tools">
+        <h2>YouTube</h2>
+        <label class="toggle"><input id="pref-sponsorblock" type="checkbox"> Skip sponsor segments — SponsorBlock</label>
+        <div id="sponsor-categories" class="checks"></div>
+        <div class="row"><label for="youtube-quality">Default quality</label><select id="youtube-quality"></select></div>
+        <div class="row"><label for="youtube-speed">Default playback speed</label><select id="youtube-speed"></select></div>
+        <label class="toggle"><input id="pref-youtube-shorts" type="checkbox"> Hide Shorts<small>Like Unhook.</small></label>
+        <label class="toggle"><input id="pref-yt-dislikes" type="checkbox"> Show the dislike count next to the dislike button<small>Like Return YouTube Dislike. The video ID is sent to returnyoutubedislikeapi.com, with no cookies.</small></label>
+        <label class="toggle"><input id="pref-yt-volume" type="checkbox"> Mouse wheel over the player changes the volume<small>In 5% steps. Shift + wheel (or the slider that appears) boosts it up to 300%.</small></label>
+        <label class="toggle"><input id="pref-yt-cinema" type="checkbox"> Cinema mode button in the player<small>Dims everything except the video. Esc or a click outside exits.</small></label>
+        <label class="toggle"><input id="pref-yt-expand" type="checkbox"> Expand button in the player<small>Makes the video fill the whole page. Esc or a second click puts it back.</small></label>
+        <label class="toggle"><input id="pref-yt-loop" type="checkbox"> Loop button in the player</label>
+        <label class="toggle"><input id="pref-yt-channel-speed" type="checkbox"> Remember the playback speed for each channel<small>Overrides the default speed above.</small></label>
+        <label class="toggle"><input id="pref-yt-end-cards" type="checkbox"> Hide end-screen cards and annotations</label>
+        <label class="toggle"><input id="pref-yt-screenshot" type="checkbox"> Screenshot button in the player<small>Saves the current frame as a PNG.</small></label>
+        <p class="credits">SponsorBlock data by the SponsorBlock community (sponsor.ajay.app, CC BY-NC-SA 4.0); Squelch only sends the first 4 characters of a video's hashed ID.</p>
+      </section>
+      </div>
+      <div class="settings-group" id="group-privacy" role="group" aria-labelledby="group-privacy-name" hidden>
+      <p class="group-name" id="group-privacy-name" hidden>Privacy</p>
+      <section id="privacy">
+        <h2>Privacy</h2>
+        <p>Squelch keeps a local browsing history on this device to suggest recent sites as you type. It is never uploaded.</p>
+        <div class="row"><span id="history-size"></span><button id="clear-history" type="button">Clear browsing history</button></div>
+        <h3>Secure connections</h3>
+        <label class="toggle"><input id="pref-https-only" type="checkbox"> Always use secure connections (HTTPS)<small>Warns before opening a site that doesn't support it.</small></label>
+        <p class="hint-line">Addresses on your own computer or home network (routers, 192.168.x.x, localhost) are left as they are.</p>
+        <ul id="http-exceptions" class="chip-list"></ul>
+        <div class="row"><label for="secure-dns">Encrypted DNS</label><select id="secure-dns"></select>
+          <input id="secure-dns-custom" type="text" placeholder="https://dns.example/dns-query" aria-label="Custom DNS-over-HTTPS address" hidden>
+          <button id="secure-dns-save" type="button" hidden>Use</button></div>
+        <p class="hint-line">Encrypted DNS stops your network from seeing which sites you look up.</p>
+        <label class="toggle"><input id="pref-fingerprint" type="checkbox"> Fingerprint protection<small>Sites see tiny random changes in canvas and audio readings (different for each site, new each session) and a generic graphics card and rounded CPU/memory, so trackers can't recognise you across sites. Turn protections off for a site with the shield if it misbehaves.</small></label>
+        <label class="toggle"><input id="pref-gpc" type="checkbox"> Tell websites not to sell or share my data (Global Privacy Control)</label>
+        <h3>Ads and trackers</h3>
+        <label class="toggle"><input id="pref-content-blocking" type="checkbox"> Block ads and trackers<small>EasyList, EasyPrivacy and the uBlock Origin lists: filters, privacy, badware and unbreak.</small></label>
+        <label class="toggle"><input id="pref-popup-blocker" type="checkbox"> Block pop-up and pop-under ads<small>New tabs and windows a page opens that you didn't ask for, like the ad tabs that open when you click anywhere on some video sites. Links you click, sign-in and payment windows are left alone. Allow them on one site from the notice that appears when something is blocked.</small></label>
+        <label class="toggle"><input id="pref-overlay-blocker" type="checkbox"> Block pop-ups and overlays that cover the page<small>Newsletter and sign-up prompts, “turn off your ad blocker” walls; also brings scrolling back (like PopUpOFF; also uses Fanboy's Annoyance List). Dialogs you open yourself, cookie choices and video players are left alone. Allow them on one site from the shield.</small></label>
+        <div class="row"><span id="blocker-status"></span><button id="update-blocklists" type="button">Update lists now</button></div>
+        <ul id="blocker-allowlist"></ul>
+        <ul id="popup-allowlist"></ul>
+        <h3>Certificate exceptions</h3>
+        <p>Sites you chose to open despite a certificate warning. Squelch warns again if their certificate changes.</p>
+        <ul id="cert-exceptions"></ul>
+        <h3>Site permissions</h3>
+        <p>Sites must ask before using your camera, microphone, location, notifications, or clipboard. Your answers are listed here.</p>
+        <ul id="site-permissions"></ul>
+      </section>
+      <section id="cookies-links" data-search="Built-in tools">
+        <h2>Cookie banners and links</h2>
+        <label class="toggle"><input id="pref-cookie-banners" type="checkbox"> Hide cookie banners<small>Like “I still don't care about cookies” (EasyList Cookie List).</small></label>
+        <label class="toggle"><input id="pref-cookie-reject" type="checkbox"> Reject optional cookies first when the site allows it<small>Like Consent-O-Matic.</small></label>
+        <label class="toggle"><input id="pref-clean-links" type="checkbox"> Remove tracking from links<small>Strips utm_, fbclid, gclid… and skips redirect wrappers, like ClearURLs.</small></label>
+        <p class="credits">Filter lists by EasyList and Fanboy.</p>
+      </section>
+      </div>
+      <div class="settings-group" id="group-tabs" role="group" aria-labelledby="group-tabs-name" hidden>
+      <p class="group-name" id="group-tabs-name" hidden>Tabs</p>
+      <section id="tab-strip" data-search="Appearance Built-in tools Pages and video">
+        <h2>Tabs and sidebar</h2>
         <label class="toggle"><input id="pref-vertical-tabs" type="checkbox"> Vertical tabs in a sidebar <kbd>Ctrl+Shift+,</kbd></label>
         <label class="toggle"><input id="pref-sidebar-collapsed" type="checkbox"> Collapse the sidebar to icons <kbd>Ctrl+Shift+.</kbd></label>
         <label class="toggle"><input id="pref-restore-session" type="checkbox"> Reopen previous tabs on startup</label>
-        <label class="toggle"><input id="pref-check-spelling" type="checkbox"> Check spelling as you type — right-click a misspelled word for suggestions or to add it to the dictionary</label>
+        <label class="toggle"><input id="pref-tab-previews" type="checkbox"> Tab previews<small>Hovering a tab shows its title, site and a picture of the page.</small></label>
+        <label class="toggle"><input id="pref-peek" type="checkbox"> Peek at links<small>Shift+click opens a link in a floating preview.</small></label>
+      </section>
+      <section id="performance">
+        <h2>Performance</h2>
+        <div class="row"><label for="archive-hours">Archive tabs you haven't used for</label><select id="archive-hours">
+          <option value="0">Off</option><option value="12">12 hours</option><option value="24">1 day</option><option value="72">3 days</option><option value="168">7 days</option>
+        </select></div>
+        <p>Keep your tab strip tidy. Archived tabs stay on this device for 30 days, up to 500 tabs. Pinned, active, private, split-view and panel tabs stay open, along with tabs playing sound, showing picture-in-picture, downloading, or holding unfinished forms.</p>
+        <label class="toggle"><input id="pref-memory-saver" type="checkbox"> Memory saver<small>Puts inactive tabs to sleep.</small></label>
+        <p>Sleeping tabs free their memory and come back where you left off — scroll position and typed text included — when you open them. Tabs playing sound, pinned tabs, and split-view tabs never sleep.</p>
+        <div class="row"><label for="sleep-minutes">Sleep tabs after</label><select id="sleep-minutes"></select></div>
+        <h3>Always keep these sites awake</h3>
+        <ul id="never-sleep"></ul>
+      </section>
+      <section id="focus">
+        <h2>Focus</h2>
+        <p>Make room for what matters. A session holds distracting sites across every window, including private windows.</p>
+        <p id="focus-summary" role="status"></p>
+        <form id="focus-preferences">
+          <label for="focus-sites">Distracting sites</label>
+          <p id="focus-sites-help">One address per line. Subdomains belong to the same site. Leave blank to hold no sites.</p>
+          <textarea id="focus-sites" rows="9" spellcheck="false" aria-describedby="focus-sites-help"></textarea>
+          <label class="toggle"><input id="focus-quiet" type="checkbox"><span>Quiet notifications during focus</span></label>
+          <p>Web notifications are temporarily denied. Your saved permission choices stay as they are.</p>
+          <button type="submit">Save focus settings</button>
+          <button id="focus-defaults" type="button">Restore default sites</button>
+          <p id="focus-save-status" role="status"></p>
+        </form>
+        <p id="focus-totals"></p>
+        <p>Totals count completed sessions. Minutes this week start on Monday. All focus data stays on this device.</p>
+      </section>
+      </div>
+      <div class="settings-group" id="group-data" role="group" aria-labelledby="group-data-name" hidden>
+      <p class="group-name" id="group-data-name" hidden>Your data</p>
+      <section id="logins">
+        <h2>Passwords</h2>
+        <p>Encrypted with Windows-backed storage and kept per site. Squelch offers to save a password when you sign in, fills only when you click the key button or press <kbd>Ctrl+Shift+L</kbd>, and never submits a form for you.</p>
+        <label class="toggle"><input id="pref-offer-passwords" type="checkbox"> Offer to save passwords, and suggest strong ones on sign-up forms</label>
+        <p class="hint-line">Each login can also hold a two-factor secret (a code like an authenticator app shows). Add one with Edit, or import a Bitwarden export with a login_totp column. Squelch fills the code from the key button when a page asks for one.</p>
+        <div class="row">
+          <input id="credential-search" type="search" placeholder="Search saved passwords" autocomplete="off" aria-label="Search saved passwords">
+          <button id="import-passwords" type="button" title="From Chrome, Edge, Firefox, Bitwarden, 1Password, or any CSV export">Import…</button>
+          <button id="export-passwords" type="button">Export…</button>
+        </div>
+        <p id="password-health"></p>
+        <ul id="credentials" class="credential-list"></ul>
+        <details>
+          <summary>Add a login by hand</summary>
+          <div class="row">
+            <input id="credential-origin" type="text" placeholder="https://example.com" autocomplete="off" aria-label="Exact site origin">
+            <input id="credential-username" type="text" placeholder="Username or email" autocomplete="off" aria-label="Username">
+            <input id="credential-password" type="password" placeholder="Password" autocomplete="new-password" aria-label="Password">
+            <input id="credential-totp" type="password" placeholder="2FA secret or otpauth:// address (optional)" autocomplete="off" aria-label="Two-factor secret">
+            <button id="save-credential" type="button">Save login</button>
+            <button id="fill-active-login" type="button" title="Fill a saved login in the current tab">Fill current tab</button>
+          </div>
+        </details>
+        <h3>Password generator</h3>
+        <div class="row generator">
+          <code id="generated-password" aria-live="polite"></code>
+          <label>Length <input id="gen-length" type="range" min="8" max="64" value="20"> <span id="gen-length-value">20</span></label>
+          <label class="check"><input id="gen-symbols" type="checkbox" checked> Symbols</label>
+          <button id="gen-new" type="button">New</button>
+          <button id="gen-copy" type="button">Copy</button>
+        </div>
+        <h3>Never saved</h3>
+        <p id="never-save-empty">Sites where you chose “Never for this site” appear here.</p>
+        <ul id="never-save"></ul>
       </section>
       <section id="import">
         <h2>Bookmarks and import</h2>
         <p>Bring bookmarks and history over from Chrome, Edge, Brave, Vivaldi, Opera, or any browser's bookmarks file. Manage folders, duplicates, and broken links in the bookmarks manager <kbd>Ctrl+Shift+O</kbd>.</p>
         <div class="row"><button id="import-browser" type="button">Import from another browser…</button></div>
-      </section>
-      <section id="search">
-        <h2>Search</h2>
-        <div class="row"><label for="default-zoom">Default page zoom</label><select id="default-zoom"></select></div>
-        <div class="row"><label for="search-engine">Search engine for the address bar</label><select id="search-engine"></select></div>
-        <label class="toggle"><input id="pref-search-suggestions" type="checkbox"> Search suggestions from DuckDuckGo — as you type in the address bar (not in private windows, never for web addresses)</label>
-        <h3>Search keywords</h3>
-        <p>Type a keyword, a space, then your words in the address bar — <code>yt red fox</code> searches YouTube, <code>w red fox</code> searches Wikipedia.</p>
-        <ul id="search-keywords" class="keyword-list"></ul>
-        <div class="row">
-          <input id="keyword-word" type="text" placeholder="Keyword, e.g. imdb" aria-label="Keyword" class="short">
-          <input id="keyword-name" type="text" placeholder="Name, e.g. IMDb" aria-label="Keyword name" class="short">
-          <input id="keyword-url" type="text" placeholder="https://www.imdb.com/find?q=%s" aria-label="Search address with %s">
-          <button id="keyword-add" type="button">Add</button>
-        </div>
-        <div class="row"><button id="keyword-reset" type="button">Restore default keywords</button></div>
       </section>
       <section id="backup">
         <h2>Backup and restore</h2>
@@ -127,6 +258,30 @@
         </div>
 <p class="hint-line">There's no way to recover a forgotten sync passphrase — but your data stays on each PC.</p>
       </section>
+      </div>
+      <div class="settings-group" id="group-advanced" role="group" aria-labelledby="group-advanced-name" hidden>
+      <p class="group-name" id="group-advanced-name" hidden>Advanced</p>
+      <section id="default-browser">
+        <h2>Default browser</h2>
+        <div class="setting-row"><span class="text"><strong id="default-browser-status" role="status" aria-live="polite">Checking…</strong><small>Windows asks you to confirm in its Default apps page.</small></span>
+          <button id="make-default" type="button">Make default…</button></div>
+        <p id="default-browser-note" class="hint-line" hidden></p>
+      </section>
+      <section id="search">
+        <h2>Search</h2>
+        <div class="row"><label for="search-engine">Search engine for the address bar</label><select id="search-engine"></select></div>
+        <label class="toggle"><input id="pref-search-suggestions" type="checkbox"> Search suggestions from DuckDuckGo<small>As you type in the address bar. Not in private windows, never for web addresses.</small></label>
+        <h3>Search keywords</h3>
+        <p>Type a keyword, a space, then your words in the address bar — <code>yt red fox</code> searches YouTube, <code>w red fox</code> searches Wikipedia.</p>
+        <ul id="search-keywords" class="keyword-list"></ul>
+        <div class="row">
+          <input id="keyword-word" type="text" placeholder="Keyword, e.g. imdb" aria-label="Keyword" class="short">
+          <input id="keyword-name" type="text" placeholder="Name, e.g. IMDb" aria-label="Keyword name" class="short">
+          <input id="keyword-url" type="text" placeholder="https://www.imdb.com/find?q=%s" aria-label="Search address with %s">
+          <button id="keyword-add" type="button">Add</button>
+        </div>
+        <div class="row"><button id="keyword-reset" type="button">Restore default keywords</button></div>
+      </section>
       <section id="translation">
         <h2>Translation</h2>
         <p>Squelch translates pages on this PC with the same engine and language packs as Firefox. Each language pack downloads once (about 20–60 MB); page text is never sent anywhere. <kbd>Ctrl+Shift+Y</kbd> translates the current page.</p>
@@ -140,93 +295,30 @@
         <ul id="translate-packs"></ul>
         <div class="row"><button id="translate-remove-packs" type="button">Delete language packs</button></div>
       </section>
-      <section id="tools">
+      <section id="tools" data-search="Appearance">
         <h2>Built-in tools</h2>
         <p>Squelch's own versions of the extensions people install most — no add-ons needed.</p>
-        <label class="toggle"><input id="pref-peek" type="checkbox"> Peek: Shift+click opens links in a floating preview</label>
-        <h3>Customized sites</h3>
-        <p>Change a site&#8217;s look or hide elements with the paintbrush in the address bar.</p>
-        <ul id="customized-sites" aria-label="Customized sites"></ul>
-        <h3>Links</h3>
-        <label class="toggle"><input id="pref-clean-links" type="checkbox"> Remove tracking from links (utm_, fbclid, gclid…) and skip redirect wrappers — like ClearURLs</label>
-        <h3>Cookie banners</h3>
-        <label class="toggle"><input id="pref-cookie-banners" type="checkbox"> Hide cookie banners — like “I still don't care about cookies” (EasyList Cookie List)</label>
-        <label class="toggle"><input id="pref-cookie-reject" type="checkbox"> Reject optional cookies first when the site allows it — like Consent-O-Matic</label>
-        <h3>YouTube</h3>
-        <label class="toggle"><input id="pref-sponsorblock" type="checkbox"> Skip sponsor segments — SponsorBlock</label>
-        <div id="sponsor-categories" class="checks"></div>
-        <div class="row"><label for="youtube-quality">Default quality</label><select id="youtube-quality"></select></div>
-        <div class="row"><label for="youtube-speed">Default playback speed</label><select id="youtube-speed"></select></div>
-        <label class="toggle"><input id="pref-youtube-shorts" type="checkbox"> Hide Shorts — like Unhook</label>
-        <label class="toggle"><input id="pref-yt-dislikes" type="checkbox"> Show the dislike count next to the dislike button — like Return YouTube Dislike (the video ID is sent to returnyoutubedislikeapi.com, with no cookies)</label>
-        <label class="toggle"><input id="pref-yt-volume" type="checkbox"> Mouse wheel over the player changes the volume in 5% steps; Shift + wheel (or the slider that appears) boosts it up to 300%</label>
-        <label class="toggle"><input id="pref-yt-cinema" type="checkbox"> Cinema mode button in the player: dims everything except the video (Esc or a click outside exits)</label>
-        <label class="toggle"><input id="pref-yt-expand" type="checkbox"> Expand button in the player: makes the video fill the whole page (Esc or a second click puts it back)</label>
-        <label class="toggle"><input id="pref-yt-loop" type="checkbox"> Loop button in the player</label>
-        <label class="toggle"><input id="pref-yt-channel-speed" type="checkbox"> Remember the playback speed for each channel (overrides the default speed above)</label>
-        <label class="toggle"><input id="pref-yt-end-cards" type="checkbox"> Hide end-screen cards and annotations</label>
-        <label class="toggle"><input id="pref-yt-screenshot" type="checkbox"> Screenshot button in the player: saves the current frame as a PNG</label>
-        <h3>Pages and video</h3>
-        <label class="toggle"><input id="pref-backspace-back" type="checkbox"> Backspace goes back a page (Shift+Backspace forward) — except while you're typing</label>
-        <label class="toggle"><input id="pref-video-speed" type="checkbox"> Video speed controller on every site: <kbd>A</kbd> slower and <kbd>D</kbd> faster by 0.1× (1.1, 1.2, 1.3…), <kbd>S</kbd> back to 1×, <kbd>G</kbd> your preferred speed, <kbd>Z</kbd>/<kbd>X</kbd> jump 10 s, <kbd>V</kbd> hides the speed badge; each site remembers your speed. The keys work while a video is playing or under the mouse.</label>
-        <label class="toggle"><input id="pref-tab-previews" type="checkbox"> Tab previews: hovering a tab shows its title, site and a picture of the page</label>
-        <label class="toggle"><input id="pref-jump-frequent" type="checkbox"> Taskbar menu: list your most visited sites when you right-click Squelch on the taskbar</label>
-        <label class="toggle"><input id="pref-jump-closed" type="checkbox"> Taskbar menu: list recently closed tabs (pages from private windows are never listed)</label>
-        <label class="toggle"><input id="pref-auto-pip" type="checkbox"> Picture-in-picture when you switch tabs: a video playing with sound pops out, and goes back in when you return</label>
+        <h3>Pages</h3>
+        <label class="toggle"><input id="pref-check-spelling" type="checkbox"> Check spelling as you type<small>Right-click a misspelled word for suggestions or to add it to the dictionary.</small></label>
+        <label class="toggle"><input id="pref-backspace-back" type="checkbox"> Backspace goes back a page<small>Shift+Backspace goes forward. Neither acts while you're typing.</small></label>
         <label class="toggle"><input id="pref-scroll-top" type="checkbox"> Show a “back to top” button on long pages</label>
-        <label class="toggle"><input id="pref-film-mode" type="checkbox"> Film mode: <kbd>F</kbd> (or the film button in the toolbar) makes the video fill the whole window, with the page, its ads and Squelch's toolbar hidden; <kbd>Esc</kbd> or <kbd>F</kbd> again leaves. Works for players embedded from other sites too.</label>
-        <label class="toggle"><input id="pref-video-button" type="checkbox"> Show a “Download this video” button on a video's top-right corner while you point at it — not on services that protect their videos</label>
-        <label class="toggle"><input id="pref-resume-videos" type="checkbox"> Resume videos where you stopped — a long video (10 minutes or more) offers “Resume from 42:17 · Start over” next time you open its page; kept on this PC for 60 days, never in private windows, not on YouTube</label>
-        <label class="toggle"><input id="pref-continue-watching" type="checkbox"> Show Continue watching on new tabs — the last few videos you left unfinished, each with an x to forget it</label>
         <h3>Images</h3>
-        <label class="toggle"><input id="pref-always-jpeg" type="checkbox"> Always save images as JPG — WebP, AVIF and PNG photos become .jpg when you choose Save image (animated GIFs stay GIFs); “Save image as” still offers PNG or the original format</label>
+        <label class="toggle"><input id="pref-always-jpeg" type="checkbox"> Always save images as JPG<small>WebP, AVIF and PNG photos become .jpg when you choose Save image (animated GIFs stay GIFs). “Save image as” still offers PNG or the original format.</small></label>
         <h3>PDFs</h3>
-        <label class="toggle"><input id="pref-pdf-editor" type="checkbox"> Open PDFs in Squelch's PDF editor — highlight, draw, add text and comments, fill in forms, and sign; Save keeps a copy with your edits (Mozilla pdf.js)</label>
-        <h3>Dark mode</h3>
-        <label class="toggle"><input id="pref-force-dark" type="checkbox"> Dark mode for every website — like Dark Reader (uses Chromium's built-in dark mode)</label>
-        <div class="row"><span id="force-dark-status"></span><button id="restart-fox" type="button" hidden>Restart Squelch now</button></div>
-        <p class="credits">SponsorBlock data by the SponsorBlock community (sponsor.ajay.app, CC BY-NC-SA 4.0); Squelch only sends the first 4 characters of a video's hashed ID. Filter lists by EasyList and Fanboy.</p>
+        <label class="toggle"><input id="pref-pdf-editor" type="checkbox"> Open PDFs in Squelch's PDF editor<small>Highlight, draw, add text and comments, fill in forms, and sign. Save keeps a copy with your edits (Mozilla pdf.js).</small></label>
+        <h3>Taskbar</h3>
+        <label class="toggle"><input id="pref-jump-frequent" type="checkbox"> Taskbar menu: list your most visited sites<small>Shown when you right-click Squelch on the taskbar.</small></label>
+        <label class="toggle"><input id="pref-jump-closed" type="checkbox"> Taskbar menu: list recently closed tabs<small>Pages from private windows are never listed.</small></label>
       </section>
-      <section id="focus">
-        <h2>Focus</h2>
-        <p>Make room for what matters. A session holds distracting sites across every window, including private windows.</p>
-        <p id="focus-summary" role="status"></p>
-        <form id="focus-preferences">
-          <label for="focus-sites">Distracting sites</label>
-          <p id="focus-sites-help">One address per line. Subdomains belong to the same site. Leave blank to hold no sites.</p>
-          <textarea id="focus-sites" rows="9" spellcheck="false" aria-describedby="focus-sites-help"></textarea>
-          <label class="toggle"><input id="focus-quiet" type="checkbox"><span>Quiet notifications during focus</span></label>
-          <p>Web notifications are temporarily denied. Your saved permission choices stay as they are.</p>
-          <button type="submit">Save focus settings</button>
-          <button id="focus-defaults" type="button">Restore default sites</button>
-          <p id="focus-save-status" role="status"></p>
-        </form>
-        <p id="focus-totals"></p>
-        <p>Totals count completed sessions. Minutes this week start on Monday. All focus data stays on this device.</p>
-      </section>
-      <section id="performance">
-        <h2>Performance</h2>
-        <div class="row"><label for="archive-hours">Archive tabs you haven't used for</label><select id="archive-hours">
-          <option value="0">Off</option><option value="12">12 hours</option><option value="24">1 day</option><option value="72">3 days</option><option value="168">7 days</option>
-        </select></div>
-        <p>Keep your tab strip tidy. Archived tabs stay on this device for 30 days, up to 500 tabs. Pinned, active, private, split-view and panel tabs stay open, along with tabs playing sound, showing picture-in-picture, downloading, or holding unfinished forms.</p>
-        <label class="toggle"><input id="pref-memory-saver" type="checkbox"> Memory saver: put inactive tabs to sleep</label>
-        <p>Sleeping tabs free their memory and come back where you left off — scroll position and typed text included — when you open them. Tabs playing sound, pinned tabs, and split-view tabs never sleep.</p>
-        <div class="row"><label for="sleep-minutes">Sleep tabs after</label><select id="sleep-minutes"></select></div>
-        <h3>Always keep these sites awake</h3>
-        <ul id="never-sleep"></ul>
-      </section>
-      <section id="factcheck">
-        <h2>Fact check</h2>
-        <p>On news and article pages, the shield-check button in the address bar (or right-click › Fact-check this page, or select text › “Is this true?”) has Claude pick out the main claims, check each against other sources on the web, and show a verdict with links. It runs only when you ask, with your own Anthropic API key: the page's text goes to Anthropic for that check. Each check costs a few cents (tokens plus web searches at $10 per 1,000).</p>
-        <div class="row">
-          <input id="factcheck-key" type="password" placeholder="Anthropic API key (sk-ant-…)" autocomplete="off" aria-label="Anthropic API key">
-          <button id="factcheck-save" type="button">Save key</button>
-          <button id="factcheck-remove" type="button" hidden>Remove key</button>
-        </div>
-        <p id="factcheck-state" class="hint-line"></p>
-        <div class="row"><label for="factcheck-model">Model</label><select id="factcheck-model"></select></div>
-<p class="hint-line">Get a key at console.anthropic.com. It's stored encrypted with Windows' data protection.</p>
+      <section id="page-extras">
+        <h2>Page extras</h2>
+        <p>Small helpers for everyday browsing. Everything here works on this computer, with no account.</p>
+        <label class="toggle"><input id="pref-wayback" type="checkbox"> Archived copies<small>When a page is missing (404) or won't load, offer “Open an archived copy” from the Wayback Machine. Right-click a page or link for “View archived copy”.</small></label>
+        <label class="toggle"><input id="pref-image-search" type="checkbox"> Search by image<small>Right-click a picture to look it up.</small></label>
+        <div class="row"><label for="image-search-engine">Image search with</label><select id="image-search-engine"></select></div>
+        <label class="toggle"><input id="pref-page-qr" type="checkbox"> Page QR code<small>A code for the current page's address, to open it on your phone (command bar or right-click). The code is made on this computer.</small></label>
+        <label class="toggle"><input id="pref-json-viewer" type="checkbox"> JSON viewer<small>Shows raw JSON responses as a collapsible, coloured tree with Raw and Pretty views.</small></label>
+        <label class="toggle"><input id="pref-auto-refresh" type="checkbox"> Auto-refresh in the tab menu<small>Right-click a tab and choose “Auto-refresh every…”. Every tab starts with it off.</small></label>
       </section>
       <section id="extensions">
         <h2>Extensions</h2>
@@ -240,35 +332,9 @@
         <div class="row"><button id="extension-update" type="button">Update extensions now</button></div>
         <p class="hint-line">Most extensions work (password managers like Bitwarden, Dark Reader, Grammarly…). Blockers built only on Chrome's blocking rules, like uBlock Origin Lite, can't run in Squelch's engine — Squelch's built-in blocker covers ads and trackers. Extension support uses electron-chrome-extensions (GPL-3.0).</p>
       </section>
-      <section id="reddit">
-        <h2>Reddit</h2>
-        <p>Built-in Reddit tools in the spirit of Reddit Enhancement Suite. They only change what you see — nothing is posted, voted or automated.</p>
-        <label class="toggle"><input id="pref-reddit-old" type="checkbox"> Always use old Reddit (old.reddit.com); pages it doesn't have stay on the new design</label>
-        <label class="toggle"><input id="pref-reddit-promoted" type="checkbox"> Hide promoted posts and “open in the app” prompts</label>
-        <label class="toggle"><input id="pref-reddit-never-ending" type="checkbox"> Old Reddit: never-ending pages (the next page loads as you scroll)</label>
-        <label class="toggle"><input id="pref-reddit-keyboard" type="checkbox"> Old Reddit: keyboard — <kbd>J</kbd>/<kbd>K</kbd> next/previous, <kbd>Enter</kbd> comments, <kbd>O</kbd> open link, <kbd>X</kbd> expand media</label>
-        <label class="toggle"><input id="pref-reddit-expandos" type="checkbox"> Inline media — an <strong>expand</strong> button on posts that link to pictures, galleries and videos (i.redd.it, Imgur, v.redd.it with sound, YouTube) shows them in the page</label>
-        <label class="toggle"><input id="pref-reddit-user-tags" type="checkbox"> User tags — click the small tag mark next to a username to give it a short coloured label, kept on this computer</label>
-        <label class="toggle"><input id="pref-reddit-comment-nav" type="checkbox"> Old Reddit: comment keys — <kbd>]</kbd>/<kbd>[</kbd> next/previous top-level comment, <kbd>C</kbd> collapse or expand a comment, <kbd>Shift</kbd>+<kbd>C</kbd> collapse the whole thread</label>
-        <p class="hint-line">Old Reddit also gets “expand all media” in the top menu and “hide all child comments” on comment pages.</p>
-        <h3>Filters</h3>
-        <p class="hint-line">Posts matching these are hidden from listings (a filtered subreddit still shows when you visit it). One per line.</p>
-        <div class="row reddit-filters">
-          <label>Subreddits<textarea id="reddit-subreddits" rows="4" placeholder="politics"></textarea></label>
-          <label>Keywords<textarea id="reddit-keywords" rows="4" placeholder="spoiler"></textarea></label>
-          <label>Users<textarea id="reddit-users" rows="4" placeholder="AutoModerator"></textarea></label>
-        </div>
-        <div class="row"><button id="reddit-save" type="button">Save filters</button></div>
-      </section>
-      <section id="page-extras">
-        <h2>Page extras</h2>
-        <p>Small helpers for everyday browsing. Everything here works on this computer, with no account.</p>
-        <label class="toggle"><input id="pref-wayback" type="checkbox"> Archived copies — when a page is missing (404) or won't load, offer “Open an archived copy” from the Wayback Machine; right-click a page or link for “View archived copy”</label>
-        <label class="toggle"><input id="pref-image-search" type="checkbox"> Search by image — right-click a picture to look it up</label>
-        <div class="row"><label for="image-search-engine">Image search with</label><select id="image-search-engine"></select></div>
-        <label class="toggle"><input id="pref-page-qr" type="checkbox"> Page QR code — a code for the current page's address, to open it on your phone (command bar or right-click). The code is made on this computer.</label>
-        <label class="toggle"><input id="pref-json-viewer" type="checkbox"> JSON viewer — show raw JSON responses as a collapsible, coloured tree with Raw and Pretty views</label>
-        <label class="toggle"><input id="pref-auto-refresh" type="checkbox"> Auto-refresh in the tab menu — right-click a tab and choose “Auto-refresh every…” (every tab starts with it off)</label>
+      <section id="shortcuts">
+        <h2>Keyboard shortcuts</h2>
+        <ul id="shortcut-list"></ul>
       </section>
       <section id="updates">
         <h2>Updates</h2>
@@ -284,6 +350,38 @@
         <h3 id="update-notes-title" hidden>What's new</h3>
         <ul id="update-notes"></ul>
       </section>
+      <section id="reddit">
+        <h2>Reddit</h2>
+        <p>Built-in Reddit tools in the spirit of Reddit Enhancement Suite. They only change what you see — nothing is posted, voted or automated.</p>
+        <label class="toggle"><input id="pref-reddit-old" type="checkbox"> Always use old Reddit (old.reddit.com)<small>Pages it doesn't have stay on the new design.</small></label>
+        <label class="toggle"><input id="pref-reddit-promoted" type="checkbox"> Hide promoted posts and “open in the app” prompts</label>
+        <label class="toggle"><input id="pref-reddit-never-ending" type="checkbox"> Old Reddit: never-ending pages<small>The next page loads as you scroll.</small></label>
+        <label class="toggle"><input id="pref-reddit-keyboard" type="checkbox"> Old Reddit: keyboard<small><kbd>J</kbd>/<kbd>K</kbd> next/previous, <kbd>Enter</kbd> comments, <kbd>O</kbd> open link, <kbd>X</kbd> expand media.</small></label>
+        <label class="toggle"><input id="pref-reddit-expandos" type="checkbox"> Inline media<small>An <strong>expand</strong> button on posts that link to pictures, galleries and videos (i.redd.it, Imgur, v.redd.it with sound, YouTube) shows them in the page.</small></label>
+        <label class="toggle"><input id="pref-reddit-user-tags" type="checkbox"> User tags<small>Click the small tag mark next to a username to give it a short coloured label, kept on this computer.</small></label>
+        <label class="toggle"><input id="pref-reddit-comment-nav" type="checkbox"> Old Reddit: comment keys<small><kbd>]</kbd>/<kbd>[</kbd> next/previous top-level comment, <kbd>C</kbd> collapse or expand a comment, <kbd>Shift</kbd>+<kbd>C</kbd> collapse the whole thread.</small></label>
+        <p class="hint-line">Old Reddit also gets “expand all media” in the top menu and “hide all child comments” on comment pages.</p>
+        <h3>Filters</h3>
+        <p class="hint-line">Posts matching these are hidden from listings (a filtered subreddit still shows when you visit it). One per line.</p>
+        <div class="row reddit-filters">
+          <label>Subreddits<textarea id="reddit-subreddits" rows="4" placeholder="politics"></textarea></label>
+          <label>Keywords<textarea id="reddit-keywords" rows="4" placeholder="spoiler"></textarea></label>
+          <label>Users<textarea id="reddit-users" rows="4" placeholder="AutoModerator"></textarea></label>
+        </div>
+        <div class="row"><button id="reddit-save" type="button">Save filters</button></div>
+      </section>
+      <section id="factcheck">
+        <h2>Fact check</h2>
+        <p>On news and article pages, the shield-check button in the address bar (or right-click › Fact-check this page, or select text › “Is this true?”) has Claude pick out the main claims, check each against other sources on the web, and show a verdict with links. It runs only when you ask, with your own Anthropic API key: the page's text goes to Anthropic for that check. Each check costs a few cents (tokens plus web searches at $10 per 1,000).</p>
+        <div class="row">
+          <input id="factcheck-key" type="password" placeholder="Anthropic API key (sk-ant-…)" autocomplete="off" aria-label="Anthropic API key">
+          <button id="factcheck-save" type="button">Save key</button>
+          <button id="factcheck-remove" type="button" hidden>Remove key</button>
+        </div>
+        <p id="factcheck-state" class="hint-line"></p>
+        <div class="row"><label for="factcheck-model">Model</label><select id="factcheck-model"></select></div>
+<p class="hint-line">Get a key at console.anthropic.com. It's stored encrypted with Windows' data protection.</p>
+      </section>
       <section id="developer">
         <h2>Developer</h2>
         <label class="toggle"><input id="developer-coding-tools" type="checkbox"> Let coding tools control Squelch (Chrome DevTools Protocol on this PC only)</label>
@@ -297,73 +395,7 @@
         <label class="toggle"><input id="developer-extension-bridges" type="checkbox"> Experimental: extensions that talk to desktop apps</label>
         <p class="hint-line">Lets extensions use Chrome's native messaging (<code>chrome.runtime.connectNative</code> and <code>sendNativeMessage</code>, for extensions with the "nativeMessaging" permission) to talk to a desktop app that registered itself for Chrome, Chromium or Edge, and <code>chrome.debugger</code> (for extensions with the "debugger" permission) to control the tab they're attached to. A bar on that tab shows which extension is debugging it, with Cancel. Limits: only tab targets (no <code>targetId</code> or <code>extensionId</code> targets); a few protocol domains that reach beyond the tab (Browser, Target, Storage, SystemInfo) are blocked; when a desktop app can't be found or refuses the extension, the port just disconnects without a <code>chrome.runtime.lastError</code> reason; Windows only. Needs a restart.</p>
       </section>
-      <section id="privacy">
-        <h2>Privacy</h2>
-        <p>Squelch keeps a local browsing history on this device to suggest recent sites as you type. It is never uploaded.</p>
-        <div class="row"><span id="history-size"></span><button id="clear-history" type="button">Clear browsing history</button></div>
-        <h3>Secure connections</h3>
-        <label class="toggle"><input id="pref-https-only" type="checkbox"> Always use secure connections (HTTPS) — warn before opening a site that doesn't support it</label>
-        <p class="hint-line">Addresses on your own computer or home network (routers, 192.168.x.x, localhost) are left as they are.</p>
-        <ul id="http-exceptions" class="chip-list"></ul>
-        <div class="row"><label for="secure-dns">Encrypted DNS</label><select id="secure-dns"></select>
-          <input id="secure-dns-custom" type="text" placeholder="https://dns.example/dns-query" aria-label="Custom DNS-over-HTTPS address" hidden>
-          <button id="secure-dns-save" type="button" hidden>Use</button></div>
-        <p class="hint-line">Encrypted DNS stops your network from seeing which sites you look up.</p>
-        <label class="toggle"><input id="pref-fingerprint" type="checkbox"> Fingerprint protection — sites see tiny random changes in canvas and audio readings (different for each site, new each session) and a generic graphics card and rounded CPU/memory, so trackers can't recognise you across sites. Turn protections off for a site with the shield if it misbehaves.</label>
-        <label class="toggle"><input id="pref-gpc" type="checkbox"> Tell websites not to sell or share my data (Global Privacy Control)</label>
-        <h3>Ads and trackers</h3>
-        <label class="toggle"><input id="pref-content-blocking" type="checkbox"> Block ads and trackers (EasyList, EasyPrivacy and the uBlock Origin lists: filters, privacy, badware and unbreak)</label>
-        <label class="toggle"><input id="pref-popup-blocker" type="checkbox"> Block pop-up and pop-under ads — new tabs and windows a page opens that you didn't ask for, like the ad tabs that open when you click anywhere on some video sites. Links you click, sign-in and payment windows are left alone. Allow them on one site from the notice that appears when something is blocked.</label>
-        <label class="toggle"><input id="pref-overlay-blocker" type="checkbox"> Block pop-ups and overlays that cover the page — newsletter and sign-up prompts, “turn off your ad blocker” walls — and bring scrolling back (like PopUpOFF; also uses Fanboy's Annoyance List). Dialogs you open yourself, cookie choices and video players are left alone. Allow them on one site from the shield.</label>
-        <div class="row"><span id="blocker-status"></span><button id="update-blocklists" type="button">Update lists now</button></div>
-        <ul id="blocker-allowlist"></ul>
-        <ul id="popup-allowlist"></ul>
-        <h3>Certificate exceptions</h3>
-        <p>Sites you chose to open despite a certificate warning. Squelch warns again if their certificate changes.</p>
-        <ul id="cert-exceptions"></ul>
-        <h3>Site permissions</h3>
-        <p>Sites must ask before using your camera, microphone, location, notifications, or clipboard. Your answers are listed here.</p>
-        <ul id="site-permissions"></ul>
-      </section>
-      <section id="shortcuts">
-        <h2>Keyboard shortcuts</h2>
-        <ul id="shortcut-list"></ul>
-      </section>
-      <section id="logins">
-        <h2>Passwords</h2>
-        <p>Encrypted with Windows-backed storage and kept per site. Squelch offers to save a password when you sign in, fills only when you click the key button or press <kbd>Ctrl+Shift+L</kbd>, and never submits a form for you.</p>
-        <label class="toggle"><input id="pref-offer-passwords" type="checkbox"> Offer to save passwords, and suggest strong ones on sign-up forms</label>
-        <p class="hint-line">Each login can also hold a two-factor secret (a code like an authenticator app shows). Add one with Edit, or import a Bitwarden export with a login_totp column. Squelch fills the code from the key button when a page asks for one.</p>
-        <div class="row">
-          <input id="credential-search" type="search" placeholder="Search saved passwords" autocomplete="off" aria-label="Search saved passwords">
-          <button id="import-passwords" type="button" title="From Chrome, Edge, Firefox, Bitwarden, 1Password, or any CSV export">Import…</button>
-          <button id="export-passwords" type="button">Export…</button>
-        </div>
-        <p id="password-health"></p>
-        <ul id="credentials" class="credential-list"></ul>
-        <details>
-          <summary>Add a login by hand</summary>
-          <div class="row">
-            <input id="credential-origin" type="text" placeholder="https://example.com" autocomplete="off" aria-label="Exact site origin">
-            <input id="credential-username" type="text" placeholder="Username or email" autocomplete="off" aria-label="Username">
-            <input id="credential-password" type="password" placeholder="Password" autocomplete="new-password" aria-label="Password">
-            <input id="credential-totp" type="password" placeholder="2FA secret or otpauth:// address (optional)" autocomplete="off" aria-label="Two-factor secret">
-            <button id="save-credential" type="button">Save login</button>
-            <button id="fill-active-login" type="button" title="Fill a saved login in the current tab">Fill current tab</button>
-          </div>
-        </details>
-        <h3>Password generator</h3>
-        <div class="row generator">
-          <code id="generated-password" aria-live="polite"></code>
-          <label>Length <input id="gen-length" type="range" min="8" max="64" value="20"> <span id="gen-length-value">20</span></label>
-          <label class="check"><input id="gen-symbols" type="checkbox" checked> Symbols</label>
-          <button id="gen-new" type="button">New</button>
-          <button id="gen-copy" type="button">Copy</button>
-        </div>
-        <h3>Never saved</h3>
-        <p id="never-save-empty">Sites where you chose “Never for this site” appear here.</p>
-        <ul id="never-save"></ul>
-      </section>
+      </div>
       <p id="settings-status" role="status"></p>
     </main>
     </div>

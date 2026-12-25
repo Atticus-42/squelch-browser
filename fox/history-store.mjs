@@ -1,6 +1,6 @@
-import { readFileSync } from "node:fs";
+import * as nodeFs from "node:fs";
 
-import { atomicWriteJsonSync } from "./atomic-write.mjs";
+import { atomicWriteJson, atomicWriteJsonSync } from "./atomic-write.mjs";
 
 import { normalizeNavigationUrl, SEARCH_URL } from "./url-policy.mjs";
 
@@ -40,6 +40,13 @@ const matchesWords = (entry, words) => {
 const wordsOf = query => String(query ?? "").toLowerCase().trim().split(/\s+/u).filter(Boolean).slice(0, 8);
 const hostOf = url => { try { return new URL(url).hostname.replace(/^www\./u, ""); } catch { return ""; } };
 
+// Whether a page is on this site or one of its subdomains (www. makes no difference).
+export function isOnSite(url, host) {
+  const target = String(host ?? "").toLowerCase().replace(/^www\./u, "");
+  const pageHost = hostOf(url);
+  return Boolean(target) && (pageHost === target || pageHost.endsWith(`.${target}`));
+}
+
 // Frecency: frequent and recent sites rank first.
 function score(entry, now) {
   const ageDays = Math.max(0, (now - entry.lastVisit) / DAY);
@@ -47,22 +54,27 @@ function score(entry, now) {
   return Math.log2(1 + entry.visits) * recency;
 }
 
-// Browsing history kept in memory and saved debounced to a local JSON file.
+// Browsing history kept in memory and saved debounced to a local JSON file. The debounced save is
+// asynchronous so a large history never stalls the window; flush() writes at once, for quitting.
 export function createHistoryStore({
   filePath, now = Date.now, delayMs = 1500, setTimer = setTimeout, clearTimer = clearTimeout,
   isSearchPage = url => url.startsWith(SEARCH_URL),
-  log = message => console.error("[squelch]", message)
+  log = message => console.error("[squelch]", message), fs = nodeFs
 }) {
   if (typeof filePath !== "string" || !filePath) throw new TypeError("A history file path is required");
   const entries = new Map();
   let timer = null;
   let dirty = false;
+  // The background write in progress, and a count of flushes so an older write can tell it lost.
+  let writing = null;
+  let flushes = 0;
+  let ranked = null;
   let failureLogged = false;
   // Counts changes so callers that cache something built from history can tell it went stale.
   let revision = 0;
 
   try {
-    const saved = JSON.parse(readFileSync(filePath, "utf8"));
+    const saved = JSON.parse(fs.readFileSync(filePath, "utf8"));
     for (const item of Array.isArray(saved?.entries) ? saved.entries : []) {
       const entry = cleanEntry(item);
       if (entry) entries.set(entry.url, entry);
@@ -71,30 +83,77 @@ export function createHistoryStore({
     // Missing or unreadable history starts empty.
   }
 
+  const snapshot = () => ({ entries: [...entries.values()] });
+
+  function failed(error) {
+    if (failureLogged) return;
+    failureLogged = true;
+    log(`History could not be saved (${error?.code ?? error?.message}); will retry.`);
+  }
+
   function flush() {
     if (timer) clearTimer(timer);
     timer = null;
     if (!dirty) return false;
     try {
-      atomicWriteJsonSync(filePath, { entries: [...entries.values()] });
+      atomicWriteJsonSync(filePath, snapshot(), { fs });
       // Only now is the history safe on disk. A failed write stays dirty so the next flush retries.
       dirty = false;
       failureLogged = false;
+      flushes++;
+      // A background write may not finish before Squelch exits; don't leave its copy lying around.
+      writing?.discard();
       return true;
     } catch (error) {
-      if (!failureLogged) {
-        failureLogged = true;
-        log(`History could not be saved (${error?.code ?? error?.message}); will retry.`);
-      }
+      failed(error);
       return false;
     }
+  }
+
+  function save() {
+    timer = null;
+    // One write at a time; the one running starts another if history changed meanwhile.
+    if (writing || !dirty) return writing?.done;
+    const startedAt = revision;
+    const flushedAt = flushes;
+    let temporary = null;
+    const discard = () => {
+      try { if (temporary) fs.rmSync(temporary, { force: true }); } catch { /* still open; removed when the write ends */ }
+    };
+    const guarded = {
+      ...fs.promises,
+      writeFile: (path, data, options) => fs.promises.writeFile(temporary = path, data, options),
+      // Checked and renamed in one synchronous step, so a flush() cannot slip in between and then
+      // be overwritten by this older copy.
+      rename: async (from, to) => {
+        if (flushes === flushedAt) fs.renameSync(from, to);
+        else discard();
+      }
+    };
+    const run = async () => {
+      let saved = false;
+      try {
+        await atomicWriteJson(filePath, snapshot(), { fs: guarded });
+        saved = true;
+        failureLogged = false;
+      } catch (error) {
+        if (flushes === flushedAt) failed(error);
+      }
+      writing = null;
+      if (saved && revision === startedAt) dirty = false;
+      else if (dirty && revision !== startedAt && !timer) timer = setTimer(save, delayMs);
+    };
+    writing = { discard, done: null };
+    const done = run();
+    if (writing) writing.done = done;
+    return done;
   }
 
   function changed() {
     revision++;
     dirty = true;
     if (timer) clearTimer(timer);
-    timer = setTimer(flush, delayMs);
+    timer = setTimer(save, delayMs);
   }
 
   function prune() {
@@ -146,11 +205,19 @@ export function createHistoryStore({
         .map(({ entry }) => ({ url: entry.url, title: entry.title }));
     },
     recent(limit = 50) {
-      return [...entries.values()]
-        .filter(entry => !isSearchPage(entry.url))
-        .sort((a, b) => score(b, now()) - score(a, now()))
-        .slice(0, limit)
-        .map(entry => ({ url: entry.url, title: entry.title }));
+      // Ranking all of history is the slow part, so the order is kept until something changes.
+      if (ranked?.revision !== revision) {
+        const at = now();
+        const order = [...entries.values()].map(entry => ({ entry, rank: score(entry, at) })).sort((a, b) => b.rank - a.rank);
+        ranked = { revision, entries: order.map(item => item.entry) };
+      }
+      const list = [];
+      for (const entry of ranked.entries) {
+        if (list.length >= limit) break;
+        // Asked each time: which pages count as searches changes with the search engine.
+        if (!isSearchPage(entry.url)) list.push({ url: entry.url, title: entry.title });
+      }
+      return list;
     },
     size: () => entries.size,
     // Every page with its visits, for backups.
@@ -193,12 +260,9 @@ export function createHistoryStore({
     },
     // Like Firefox's "Forget about this site": every page on the site and its subdomains.
     forgetSite(host) {
-      const target = String(host ?? "").toLowerCase().replace(/^www\./u, "");
-      if (!target) return 0;
       let removed = 0;
       for (const url of [...entries.keys()]) {
-        const pageHost = hostOf(url);
-        if (pageHost === target || pageHost.endsWith(`.${target}`)) {
+        if (isOnSite(url, host)) {
           entries.delete(url);
           removed++;
         }

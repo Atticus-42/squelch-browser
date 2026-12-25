@@ -42,8 +42,11 @@ function channelFromHref(href) {
 }
 
 // Only YouTube pages need the config round trip; every other site skips the synchronous IPC entirely.
+// FOX_E2E_YOUTUBE_HOST: the tests' stand-in host, as in page-tools.mjs.
 function isYouTubeHost(hostname) {
-  return /(^|\.)(youtube\.com|youtube-nocookie\.com)$/iu.test(String(hostname ?? ""));
+  const host = String(hostname ?? "");
+  const standIn = typeof process === "undefined" ? "" : process.env?.FOX_E2E_YOUTUBE_HOST;
+  return /(^|\.)(youtube\.com|youtube-nocookie\.com)$/iu.test(host) || (Boolean(standIn) && host === standIn);
 }
 
 if (typeof module !== "undefined") module.exports = { isYouTubeHost, clampGain, stepVolume, screenshotName, channelFromHref, MAX_BOOST };

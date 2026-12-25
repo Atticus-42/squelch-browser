@@ -3,7 +3,7 @@ import { createPeekUi } from "./peek.mjs";
 import { normalizeNavigationUrl, resolveAddressInput } from "../url-policy.mjs";
 import { inlineCompletion } from "../omnibox.mjs";
 import { createBoostsUi } from "./boosts.mjs";
-import { cleanRecents, emptyQueryOrder, FOCUS_COMMAND, FOCUS_MINUTES, focusChoiceIndex, matchesQuery, rankCommands, rememberCommand, stepFocusChoice } from "./palette-model.mjs";
+import { cleanRecents, emptyQueryOrder, FOCUS_COMMAND, FOCUS_MINUTES, focusChoiceIndex, GROUP_LIMITS, leadingCommandCount, matchesQuery, rankCommands, rememberCommand, stepFocusChoice } from "./palette-model.mjs";
 
 const fox = window.foxBrowser;
 const peekUi = createPeekUi(fox);
@@ -69,7 +69,13 @@ function overlay(name, open, { refocusPage = true, keepFocus = false } = {}) {
 const splitDivider = document.createElement("div");
 splitDivider.id = "split-divider";
 splitDivider.hidden = true;
-splitDivider.title = "Drag to resize pages; double-click to reset";
+splitDivider.title = "Drag or use the arrow keys to resize pages; double-click to reset";
+splitDivider.tabIndex = 0;
+splitDivider.setAttribute("role", "separator");
+splitDivider.setAttribute("aria-orientation", "vertical");
+splitDivider.setAttribute("aria-label", "Resize split pages");
+splitDivider.setAttribute("aria-valuemin", "10");
+splitDivider.setAttribute("aria-valuemax", "90");
 document.body.append(splitDivider);
 let splitGeometry = null;
 let splitDrag = null;
@@ -103,7 +109,23 @@ function renderSplitBounds(bounds) {
   if (!bounds?.divider) return finishSplitDrag();
   const { x, y, width, height } = bounds.divider;
   Object.assign(splitDivider.style, { left: `${x}px`, top: `${y}px`, width: `${width}px`, height: `${height}px` });
+  announceSplit(bounds.ratio);
 }
+function announceSplit(ratio) {
+  splitDivider.setAttribute("aria-valuenow", String(Math.round(ratio * 100)));
+}
+// Arrows move by 2%, Home and End go to the limits, Enter evens the pages out.
+splitDivider.addEventListener("keydown", event => {
+  if (!splitGeometry || event.ctrlKey || event.altKey || event.metaKey) return;
+  const now = splitGeometry.ratio;
+  const next = { ArrowLeft: now - 0.02, ArrowRight: now + 0.02, Home: 0.1, End: 0.9, Enter: 0.5 }[event.key];
+  if (next === undefined) return;
+  event.preventDefault();
+  // Kept here too, so a held key adds up before the new layout comes back.
+  splitGeometry = { ...splitGeometry, ratio: Math.max(0.1, Math.min(0.9, Math.round(next * 1000) / 1000)) };
+  announceSplit(splitGeometry.ratio);
+  void fox.setSplitRatio?.(splitGeometry.ratio);
+});
 
 splitDivider.addEventListener("pointerdown", event => {
   if (event.button !== 0 || splitDrag || !splitGeometry) return;
@@ -403,7 +425,9 @@ function renderTabs() {
     item.draggable = true;
     item.dataset.tabId = tab.id;
     item.tabIndex = tab.id === state.activeTabId ? 0 : -1;
-    item.setAttribute("aria-label", `${tab.title || tab.url || "New tab"}${tab.unresponsive ? " (not responding)" : ""}`);
+    // The icons and dimming that show these are invisible to a screen reader, so the name says them.
+    const states = [tab.pinned && "pinned", tab.sleeping && "sleeping", tab.muted ? "muted" : tab.audible && "playing sound", tab.unresponsive && "not responding"].filter(Boolean).join(", ");
+    item.setAttribute("aria-label", `${tab.title || tab.url || "New tab"}${states ? ` (${states})` : ""}`);
     item.setAttribute("role", "tab");
     item.setAttribute("aria-selected", String(tab.id === state.activeTabId));
     // With hover previews on, the preview card replaces the plain tooltip.
@@ -482,7 +506,12 @@ function renderTabs() {
       if (to !== from) fox.moveTab?.(id, to);
       else if (tabsStale) renderTabs();
     });
-    if (tab.pinned) setTooltip(item, tab.title || tab.url || "Pinned tab");
+    // setTooltip also names the element, so put the states back into the name.
+    if (tab.pinned) {
+      const name = item.getAttribute("aria-label");
+      setTooltip(item, tab.title || tab.url || "Pinned tab");
+      item.setAttribute("aria-label", name);
+    }
     item.append(favicon(tab), title);
     if (tab.autoRefresh) {
       const refresh = document.createElement("span");
@@ -1802,24 +1831,16 @@ function buildPaletteItems(query) {
     if (address && direct && address.href === direct.href) items.push({ kind: "Peek", label: `Peek ${query}`, detail: address.host, run: () => fox.openPeek?.(address.href) });
   }
   const commands = commandRows(query);
-  // Nothing typed: the five recent commands lead, then the open tabs.
-  const lead = query ? 0 : Math.min(5, commands.length);
+  // Nothing typed: the five recent commands lead, then the open tabs. Typed: the commands it names.
+  const lead = query ? leadingCommandCount(commands, query) : Math.min(5, commands.length);
   items.push(...commands.slice(0, lead));
-  for (const tab of state.tabs ?? []) {
-    if (tab.id !== state.activeTabId && matches(query, tab.title, tab.url)) {
-      items.push({ kind: "Tab", label: tab.title || "New tab", detail: hostOf(tab.url), run: () => fox.activateTab(tab.id) });
-    }
-  }
-  for (const bookmark of state.bookmarks ?? []) {
-    if (matches(query, bookmark.title, bookmark.url)) {
-      items.push({ kind: "Bookmark", label: bookmark.title || bookmark.url, detail: hostOf(bookmark.url), run: () => fox.openBookmark(bookmark.url) });
-    }
-  }
-  for (const item of state.archivedTabs ?? []) {
-    if (matches(query, item.title, item.url, item.groupName, item.workspaceId, "archived")) {
-      items.push({ kind: "Archived", label: item.title || item.url, detail: hostOf(item.url), run: () => window.foxArchive.restore([item.id]) });
-    }
-  }
+  const addSome = (limit, list, fits, toItem) => items.push(...list.filter(fits).slice(0, query ? limit : undefined).map(toItem));
+  addSome(GROUP_LIMITS.tabs, state.tabs ?? [], tab => tab.id !== state.activeTabId && matches(query, tab.title, tab.url),
+    tab => ({ kind: "Tab", label: tab.title || "New tab", detail: hostOf(tab.url), run: () => fox.activateTab(tab.id) }));
+  addSome(GROUP_LIMITS.bookmarks, state.bookmarks ?? [], bookmark => matches(query, bookmark.title, bookmark.url),
+    bookmark => ({ kind: "Bookmark", label: bookmark.title || bookmark.url, detail: hostOf(bookmark.url), run: () => fox.openBookmark(bookmark.url) }));
+  addSome(GROUP_LIMITS.archived, state.archivedTabs ?? [], item => matches(query, item.title, item.url, item.groupName, item.workspaceId, "archived"),
+    item => ({ kind: "Archived", label: item.title || item.url, detail: hostOf(item.url), run: () => window.foxArchive.restore([item.id]) }));
   items.push(...commands.slice(lead));
   const current = state.activeWorkspace ?? "default";
   (state.workspaces ?? []).forEach((workspace, index) => {
@@ -1832,13 +1853,11 @@ function buildPaletteItems(query) {
   if (state.split) {
     if (matches(query, "exit split view")) items.push({ kind: "Split", label: "Exit split view", run: () => fox.runCommand?.("exit-split") });
   } else {
-    for (const tab of visibleTabs()) {
-      if (tab.id !== state.activeTabId && matches(query, "split view", tab.title, tab.url)) {
-        items.push({ kind: "Split", label: `Split view with ${tab.title || "New tab"}`, detail: hostOf(tab.url), run: () => fox.splitWith?.(tab.id) });
-      }
-    }
+    addSome(GROUP_LIMITS.split, visibleTabs(), tab => tab.id !== state.activeTabId && matches(query, "split view", tab.title, tab.url),
+      tab => ({ kind: "Split", label: `Split view with ${tab.title || "New tab"}`, detail: hostOf(tab.url), run: () => fox.splitWith?.(tab.id) }));
   }
-  return items.slice(0, 40);
+  // Typed lists are held down group by group above, so no command can be cut off the end.
+  return query ? items : items.slice(0, 40);
 }
 
 function renderPalette() {

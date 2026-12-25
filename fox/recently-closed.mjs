@@ -4,6 +4,7 @@
 import { readFileSync } from "node:fs";
 
 import { atomicWriteJsonSync } from "./atomic-write.mjs";
+import { sanitizeSession } from "./session-store.mjs";
 
 export const RECENTLY_CLOSED_LIMIT = 10;
 
@@ -17,6 +18,20 @@ export function cleanEntry(entry) {
   if (entry.kind !== "window" || !Array.isArray(entry.session?.tabs)) return null;
   const tabs = entry.session.tabs.filter(tab => isWeb(tab?.url));
   return tabs.length ? { kind: "window", closedAt: entry.closedAt, session: { ...entry.session, tabs } } : null;
+}
+
+// The entry without the pages `match` picks, or null when none are left. A window's other tabs stay;
+// a dropped tab is blanked and sanitizeSession removes it, renumbering the active tab, groups and split.
+function withoutPages(entry, match) {
+  if (entry.kind === "tab") return match(entry.url) ? null : entry;
+  const isGone = item => typeof item?.url === "string" && match(item.url);
+  const touched = entry.session.tabs.some(tab => isGone(tab) || tab.history?.entries?.some(isGone));
+  if (!touched) return entry;
+  const blank = item => isGone(item) ? { ...item, url: null } : item;
+  const tabs = entry.session.tabs.map(tab => ({
+    ...blank(tab), ...(tab.history?.entries ? { history: { ...tab.history, entries: tab.history.entries.map(blank) } } : {})
+  }));
+  return cleanEntry({ ...entry, session: sanitizeSession({ ...entry.session, tabs }) });
 }
 
 export function createRecentlyClosed({ filePath, now = Date.now, limit = RECENTLY_CLOSED_LIMIT } = {}) {
@@ -47,6 +62,20 @@ export function createRecentlyClosed({ filePath, now = Date.now, limit = RECENTL
       const entry = items.pop() ?? null;
       if (entry) persist();
       return entry;
+    },
+    // Forgets what was closed at or after `from`.
+    removeSince(from) {
+      const kept = items.filter(item => item.closedAt < from);
+      if (kept.length === items.length) return;
+      items = kept;
+      persist();
+    },
+    // Forgets the pages whose address `match` returns true for, also inside closed windows.
+    removePages(match) {
+      const kept = items.map(item => withoutPages(item, match));
+      if (kept.every((item, index) => item === items[index])) return;
+      items = kept.filter(Boolean);
+      persist();
     },
     clear() {
       items = [];

@@ -252,10 +252,14 @@ export function createBlocker({ hosts = new Set(), exceptions = new Set(), hostT
     popupSize: popups.blocks.length,
     // True when a URL is on a listed ad network host (used to close pop-ups that redirect to one).
     // A pop-up redirect loads as a frame, so only rules that cover frames count.
-    isAdUrl(url) {
+    // `trackers: false` leaves out hosts from the tracker lists: click counters and affiliate links there
+    // (branch.io, linksynergy.com) also sit between ordinary links and the shop or app they lead to.
+    isAdUrl(url, { trackers = true } = {}) {
       let host;
       try { host = new URL(url).hostname.toLowerCase(); } catch { return false; }
-      return listed(suffixes(host), TYPE_BITS.subFrame);
+      const candidates = suffixes(host);
+      if (!trackers && candidates.some(item => trackerHosts.has(item))) return false;
+      return listed(candidates, TYPE_BITS.subFrame);
     },
     cosmeticSize: cosmeticFilter.size,
     cosmeticCacheSize: () => cosmeticFilter.cacheSize,
@@ -288,9 +292,27 @@ export function createBlocker({ hosts = new Set(), exceptions = new Set(), hostT
 export function createFilterListStore({ directory, fetchImpl = fetch, now = Date.now, lists = FILTER_LISTS }) {
   const file = name => join(directory, `${name}.txt`);
 
-  async function cachedAge() {
+  // Freshness is per list, so one list that keeps failing is retried alone.
+  async function staleLists() {
     const times = await Promise.all(lists.map(list => stat(file(list.name)).then(info => info.mtimeMs, () => 0)));
-    return now() - Math.min(...times);
+    return lists.filter((_list, index) => now() - times[index] > REFRESH_MS);
+  }
+
+  // The saved copy is only replaced by a complete new one; anything else leaves it alone.
+  async function download(list) {
+    try {
+      const response = await fetchImpl(list.url, { signal: AbortSignal.timeout(30_000) });
+      if (!response.ok) return false;
+      const text = await response.text();
+      // A list with a heading but no rules (a cut-off or emptied file) is no better than no answer.
+      if (!looksLikeFilterList(text) || !/^[^!\[\s]/mu.test(text)) return false;
+      const temporary = `${file(list.name)}.tmp`;
+      await writeFile(temporary, text);
+      await rename(temporary, file(list.name));
+      return true;
+    } catch {
+      return false; // Offline or list unavailable.
+    }
   }
 
   return {
@@ -316,27 +338,15 @@ export function createFilterListStore({ directory, fetchImpl = fetch, now = Date
       return found ? createBlocker(combined) : null;
     },
     async needsUpdate() {
-      return (await cachedAge()) > REFRESH_MS;
+      return (await staleLists()).length > 0;
     },
-    // Returns true when at least one list was refreshed.
-    async update() {
+    // Downloads the lists that are due (all of them with `force`), side by side so a slow one doesn't
+    // delay the rest. Returns true when at least one was refreshed.
+    async update({ force = false } = {}) {
+      const due = force ? lists : await staleLists();
+      if (!due.length) return false;
       await mkdir(directory, { recursive: true });
-      let updated = false;
-      for (const list of lists) {
-        try {
-          const response = await fetchImpl(list.url, { signal: AbortSignal.timeout(30_000) });
-          if (!response.ok) continue;
-          const text = await response.text();
-          if (!looksLikeFilterList(text)) continue;
-          const temporary = `${file(list.name)}.tmp`;
-          await writeFile(temporary, text);
-          await rename(temporary, file(list.name));
-          updated = true;
-        } catch {
-          // Offline or list unavailable: keep the cached copy.
-        }
-      }
-      return updated;
+      return (await Promise.all(due.map(download))).some(Boolean);
     }
   };
 }

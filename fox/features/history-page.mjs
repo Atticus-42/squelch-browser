@@ -5,6 +5,7 @@ import { BrowserWindow, ipcMain, nativeTheme, session } from "electron";
 import { join } from "node:path";
 
 import { ctx } from "../app-context.mjs";
+import { forgetBrowsing } from "../forget-browsing.mjs";
 import { clearTabArchive } from "./tab-archive-ui.mjs";
 
 export let historyWindow = null;
@@ -40,17 +41,23 @@ export function browsingSessions() {
 
 const CLEAR_RANGES = Object.freeze({ hour: 3_600_000, day: 86_400_000, week: 7 * 86_400_000, month: 28 * 86_400_000, all: Infinity });
 
+// Forgets browsing (see forget-browsing.mjs for the scopes) and refreshes everything that lists it.
+export async function forgetEverywhere(scope) {
+  if ("from" in scope) clearTabArchive();
+  const removed = forgetBrowsing({
+    historyStore: ctx.historyStore, watchProgress: ctx.watchProgress, recentlyClosed: ctx.recentlyClosed,
+    tabManagers: [...ctx.browserWindows].map(win => win.tabManager).filter(Boolean)
+  }, scope);
+  void ctx.updateJumpList();
+  ctx.newTabUrl = await ctx.newTabPageUrl();
+  await ctx.publishBrowserState();
+  return removed;
+}
+
 async function clearBrowsingData({ range, history, downloads, cookies, cache }) {
   const span = CLEAR_RANGES[range];
   if (!span) throw new Error("Choose a time range.");
-  let removed = 0;
-  if (history) {
-    clearTabArchive();
-    removed = span === Infinity ? ctx.historyStore.size() : ctx.historyStore.removeRange(Date.now() - span);
-    if (span === Infinity) ctx.historyStore.clear();
-    ctx.historyStore.flush();
-    ctx.newTabUrl = await ctx.newTabPageUrl();
-  }
+  const removed = history ? await forgetEverywhere({ from: Date.now() - span }) : 0;
   if (downloads) ctx.downloadManager.clearFinished();
   for (const target of browsingSessions()) {
     if (cookies) await target.clearStorageData().catch(() => {});
@@ -60,12 +67,11 @@ async function clearBrowsingData({ range, history, downloads, cookies, cache }) 
   return { removed };
 }
 
-// Forgets a site: its history, cookies, and stored data in every workspace.
+// Forgets a site: its history, video places, closed tabs, cookies, and stored data in every workspace.
 async function forgetSite(host) {
   const clean = String(host ?? "").toLowerCase().replace(/^www\./u, "");
   if (!/^[a-z0-9.-]{1,253}$/u.test(clean) || (!clean.includes(".") && clean !== "localhost")) throw new Error("That isn't a site address.");
-  const removed = ctx.historyStore.forgetSite(clean);
-  ctx.historyStore.flush();
+  const removed = await forgetEverywhere({ host: clean });
   for (const target of browsingSessions()) {
     const cookies = await target.cookies.get({ domain: clean }).catch(() => []);
     for (const cookie of cookies) {
@@ -76,7 +82,6 @@ async function forgetSite(host) {
       await target.clearStorageData({ origin }).catch(() => {});
     }
   }
-  ctx.newTabUrl = await ctx.newTabPageUrl();
   return { removed };
 }
 
@@ -98,12 +103,9 @@ export function registerHistoryPage() {
   historyAction("fox:history:open", ({ url, newTab }) => {
     if (typeof url !== "string" || !openBookmarkUrl(url, newTab === true)) throw new Error("That address can't be opened.");
   });
-  historyAction("fox:history:remove", async ({ urls }) => {
-    const removed = ctx.historyStore.removeUrls(Array.isArray(urls) ? urls.filter(url => typeof url === "string").slice(0, 5000) : []);
-    ctx.historyStore.flush();
-    ctx.newTabUrl = await ctx.newTabPageUrl();
-    return { removed };
-  });
+  historyAction("fox:history:remove", async ({ urls }) => ({
+    removed: await forgetEverywhere({ urls: Array.isArray(urls) ? urls.filter(url => typeof url === "string").slice(0, 5000) : [] })
+  }));
   historyAction("fox:history:forget-site", ({ host }) => forgetSite(host));
   historyAction("fox:history:clear", options => clearBrowsingData({
     range: String(options.range), history: options.history === true, downloads: options.downloads === true,
