@@ -151,10 +151,11 @@ export function focusCommand(name) {
   return false;
 }
 
-export function focusMenu() {
+// Also the "Focus session" part of Squelch's main menu, since the toolbar button only shows while one runs.
+export function focusMenuItems() {
   timer.tick();
   const state = timer.view();
-  Menu.buildFromTemplate([
+  return [
     ...(state.running ? [
       { label: `${state.kind === "break" ? "Break" : "Focus"}: ${state.minutesLeft} min left`, enabled: false },
       { label: state.kind === "break" ? "End break" : "End focus session", click: () => focusCommand("focus-end") }
@@ -168,7 +169,11 @@ export function focusMenu() {
     ]),
     { type: "separator" },
     { label: "Focus settings", click: () => ctx.openSettingsWindow("focus") }
-  ]).popup({ window: ctx.fox.window });
+  ];
+}
+
+export function focusMenu() {
+  Menu.buildFromTemplate(focusMenuItems()).popup({ window: ctx.fox.window });
 }
 
 export async function refreshFocusPreferences() {

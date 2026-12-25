@@ -1,11 +1,11 @@
 :root { font: 15px/1.5 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; color: var(--fox-text); background: var(--fox-bg); }
 html, body { min-height: 100%; margin: 0; background: var(--fox-bg); }
 main { max-width: 340px; margin: 0 auto; padding: 22px 20px; text-align: center; }
-h1 { margin: 0 0 8px; font-size: 19px; font-weight: 600; }
+h1 { margin: 0 0 8px; font: 700 22px/1.2 var(--fox-display); }
 #hint { margin: 0 0 14px; color: var(--fox-muted); font-size: 13px; }
-#code { width: 260px; height: 260px; margin: 0 auto 14px; padding: 0; border-radius: 10px; background: #fff; overflow: hidden; }
+#code { width: 260px; height: 260px; margin: 0 auto 14px; padding: 0; border-radius: var(--fox-radius-control); background: #fff; overflow: hidden; }
 #code svg { display: block; width: 100%; height: 100%; }
 #address { margin: 0 0 16px; color: var(--fox-faint); font-size: 12px; word-break: break-all; user-select: text; }
 #problem { color: var(--fox-danger); }
-button { height: 36px; padding: 0 22px; border: 1px solid var(--fox-border); border-radius: 8px; background: var(--fox-surface); color: var(--fox-text); font: inherit; cursor: pointer; }
-button.primary { background: var(--fox-orange); border-color: var(--fox-orange); color: var(--fox-on-accent); font-weight: 600; }
+button { height: 36px; padding: 0 22px; border: 1px solid var(--fox-control-line); border-radius: var(--fox-radius-control); background: var(--fox-surface); color: var(--fox-text); font: inherit; cursor: pointer; }
+button.primary { font-weight: 600; }

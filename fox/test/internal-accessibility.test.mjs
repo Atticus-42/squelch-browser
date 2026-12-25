@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { JSDOM } from 'jsdom';
+import { runStartPage } from '../ui/newtab-page.mjs';
 
 async function page(name, api = {}, hash = '') {
   const html = await readFile(new URL(`../ui/${name}.html`, import.meta.url), 'utf8');
@@ -69,10 +70,10 @@ test('download batch dialog manages focus and reports empty filtered results and
 });
 
 test('new tab suggestions expose combobox expansion and the active option', async () => {
-  const hash = '#' + encodeURIComponent(JSON.stringify({ recent: [{ url: 'https://example.test', title: 'Example' }] }));
-  const dom = await page('newtab', {}, hash);
+  const hash = '#' + encodeURIComponent(JSON.stringify({ start: { template: 'desk' }, recent: [{ url: 'https://example.test', title: 'Example' }] }));
+  const dom = await page('newtab', { runStartPage }, hash);
   const { window: win } = dom;
-  const input = win.document.querySelector('input');
+  const input = win.document.querySelector('#search input');
   assert.equal(input.getAttribute('role'), 'combobox');
   input.value = 'Example'; input.dispatchEvent(new win.Event('input'));
   assert.equal(input.getAttribute('aria-expanded'), 'true');

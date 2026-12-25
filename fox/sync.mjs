@@ -13,7 +13,7 @@ export const SYNC_TYPES = Object.freeze(["bookmarks", "passwords", "history", "s
 export const DEFAULT_SYNC_TYPES = Object.freeze(["bookmarks", "passwords", "history", "settings", "tabs"]);
 // Preferences that follow you. Certificate exceptions, download folders and update choices stay on each PC.
 export const SYNC_SETTING_KEYS = Object.freeze([
-  "ui", "appearance", "search", "savedGroups", "workspaces", "blockerAllowlist", "popupAllowlist", "neverSleepSites", "memorySaverMinutes",
+  "ui", "appearance", "startPage", "search", "savedGroups", "workspaces", "blockerAllowlist", "popupAllowlist", "neverSleepSites", "memorySaverMinutes",
   "sponsorCategories", "youtubeSpeed", "youtubeQuality", "readingList", "translation", "neverSaveLogins", "sitePermissions", "mutedSites", "webPanels",
   "secureDns", "httpExceptions", "boosts", "defaultZoom"
 ]);

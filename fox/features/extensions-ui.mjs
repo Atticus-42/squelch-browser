@@ -53,6 +53,9 @@ export function toolbarExtensions() {
   return (registry?.all() ?? []).filter(item => item.enabled).map(({ id, name, pinned }) => ({ id, name, pinned }));
 }
 
+// Whether there is any extension at all, also one that is switched off: the toolbar button stays for those.
+export const extensionsInstalled = () => (registry?.all() ?? []).length > 0;
+
 function listForSettings() {
   return (registry?.all() ?? []).map(item => ({ ...item, error: loadErrors.get(item.id) ?? "" }));
 }

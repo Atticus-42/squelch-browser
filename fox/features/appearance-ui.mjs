@@ -1,9 +1,10 @@
 // Appearance (theme, accent, density, page frame) and Squelch's main menu.
-import { ACCENTS, accentCss, appearanceOf, captionColors, validAppearance, windowBackground } from "../appearance.mjs";
+import { ACCENTS, accentCss, appearanceOf, captionColors, dimmedCaptionColors, pageBackground, validAppearance, windowBackground } from "../appearance.mjs";
 import { bookmarksWindow } from "./bookmarks-manager.mjs";
 import { reportWindow } from "./shield-ui.mjs";
 import { historyWindow } from "./history-page.mjs";
 import { archiveWindow } from "./tab-archive-ui.mjs";
+import { focusMenuItems } from "./focus-ui.mjs";
 import { Menu, app, ipcMain, nativeTheme, webContents as allWebContents } from "electron";
 
 import { ctx } from "../app-context.mjs";
@@ -32,10 +33,10 @@ export function paintWindows() {
   for (const win of ctx.browserWindows ?? []) {
     if (win.fox.window.isDestroyed()) continue;
     win.fox.window.setBackgroundColor?.(windowBackground({ dark, isPrivate: win.isPrivate }));
-    win.fox.setCaption?.(captionColors({ dark, isPrivate: win.isPrivate }));
+    win.fox.setCaption?.(captionColors({ dark, isPrivate: win.isPrivate }), dimmedCaptionColors({ dark, isPrivate: win.isPrivate }));
   }
   for (const window of [ctx.settingsWindow, ctx.downloadsWindow, bookmarksWindow, historyWindow, reportWindow, archiveWindow]) {
-    if (window && !window.isDestroyed()) window.setBackgroundColor(dark ? "#16110e" : "#e9e3de");
+    if (window && !window.isDestroyed()) window.setBackgroundColor(pageBackground(dark));
   }
 }
 
@@ -96,6 +97,13 @@ export async function showAppMenu(position = {}) {
     { label: "Take screenshot", accelerator: "Ctrl+Shift+S", click: run("screenshot") },
     { label: "Reader view", accelerator: "F9", click: run("reader") },
     { label: "Command bar", accelerator: "Ctrl+K", click: run("command-bar") },
+    { type: "separator" },
+    // Their toolbar buttons only show while they are in use.
+    { label: "Focus session", submenu: focusMenuItems() },
+    ...(ctx.currentWindow?.isPrivate ? [] : [
+      { label: "Fact-check this page", click: run("fact-check") },
+      { label: "Extensions", click: () => ctx.fox.uiView.webContents.send("fox:command", "extensions") }
+    ]),
     { type: "separator" },
     { label: "Appearance", submenu: [
       ...["system", "dark", "light"].map(theme => ({

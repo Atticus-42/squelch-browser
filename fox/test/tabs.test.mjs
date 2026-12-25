@@ -654,3 +654,62 @@ test("a redirect that is cancelled, even after other hops, leaves the tab showin
   await redirect("https://ads.example/", true);
   assert.equal(tabs.getState().tabs[0].url, "https://stream.example/watch");
 });
+
+test("a new tab page that fails to load is tried once more, unless the tab has gone elsewhere", async () => {
+  const loaded = [];
+  const tabs = createTabManager({
+    attachPageView() {}, newTabPage: () => "file:///new.html",
+    createWebContentsView: () => ({
+      webContents: { loadURL(url) { loaded.push(url); return url.startsWith("file:") ? Promise.reject(new Error("failed")) : Promise.resolve(); }, focus() {}, on() {}, setWindowOpenHandler() {}, setZoomFactor() {}, canGoBack: () => false, canGoForward: () => false }
+    })
+  });
+  const wait = () => new Promise(resolve => setTimeout(resolve, 400));
+  const id = tabs.createTab();
+  await wait(); await wait();
+  assert.deepEqual(loaded, ["file:///new.html", "file:///new.html"]);
+  assert.equal(tabs.reopenNewTab(id), true);
+  tabs.navigate(id, "https://a.example/");
+  assert.equal(tabs.reopenNewTab(id), false);
+  loaded.length = 0;
+  tabs.navigate(tabs.createTab(), "https://b.example/");
+  await wait();
+  assert.deepEqual(loaded, ["file:///new.html", "https://b.example/"]);
+});
+
+test("a lost page that is not the new tab page is never replaced by it", async () => {
+  const loaded = [];
+  let shown = "";
+  const tabs = createTabManager({
+    attachPageView() {}, newTabPage: () => "file:///new.html#films",
+    createWebContentsView: () => ({
+      webContents: { getURL: () => shown, loadURL(url) { loaded.push(url); return Promise.reject(new Error("failed")); }, focus() {}, on() {}, setWindowOpenHandler() {}, setZoomFactor() {}, canGoBack: () => false, canGoForward: () => false }
+    })
+  });
+  const id = tabs.createTab();
+  shown = "file:///C:/docs/report.html"; // opened before the second try
+  await new Promise(resolve => setTimeout(resolve, 400));
+  assert.equal(loaded.length, 1);
+  assert.equal(tabs.reopenNewTab(id), false);
+  shown = "about:blank";
+  assert.equal(tabs.reopenNewTab(id), false);
+  shown = "file:///new.html#";
+  assert.equal(tabs.reopenNewTab(id), true);
+});
+
+test("pages can be taken out of Back and Forward, never the one on show", () => {
+  const entries = ["file:///new.html#a", "https://a.example/", "file:///new.html#b", "https://b.example/", "file:///new.html#c"].map(url => ({ url }));
+  let shown = 2;
+  const tabs = createTabManager({
+    attachPageView() {},
+    createWebContentsView: () => ({
+      webContents: {
+        loadURL() {}, focus() {}, on() {}, setWindowOpenHandler() {}, setZoomFactor() {}, canGoBack: () => false, canGoForward: () => false,
+        navigationHistory: { getAllEntries: () => [...entries], getActiveIndex: () => shown, removeEntryAtIndex(at) { entries.splice(at, 1); if (at < shown) shown--; return true; } }
+      }
+    })
+  });
+  tabs.createTab("https://a.example/");
+  tabs.forgetHistory(url => url.startsWith("file:"));
+  assert.deepEqual(entries.map(entry => entry.url), ["https://a.example/", "file:///new.html#b", "https://b.example/"]);
+  assert.equal(shown, 1);
+});

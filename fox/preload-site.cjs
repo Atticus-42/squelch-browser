@@ -46,3 +46,16 @@ if (location.protocol === "file:" && /\/fox\/ui\/(?:[\w-]+\/)?newtab\.html$/u.te
   }));
 }
 
+// Squelch's start page: its current data, its own choices, and what to do with a film. (Exactly this page:
+// a new tab page in a subfolder has only the bridge above.)
+if (location.protocol === "file:" && location.pathname.endsWith("/fox/ui/newtab.html")) {
+  contextBridge.exposeInMainWorld("foxStart", Object.freeze({
+    data: () => ipcRenderer.invoke("fox:start:data"),
+    onChanged: callback => { ipcRenderer.on("fox:start:changed", (_event, dropNames) => callback(dropNames === true)); },
+    set: (name, value) => ipcRenderer.invoke("fox:start:set", { name: String(name).slice(0, 20), value }),
+    hideViewing: hide => ipcRenderer.invoke("fox:start:hide-viewing", hide === true),
+    opening: (url, action) => ipcRenderer.send("fox:start:open", { url: String(url).slice(0, 4096), action: String(action).slice(0, 10) }),
+    switchTo: (url, action) => ipcRenderer.invoke("fox:start:switch", { url: String(url).slice(0, 4096), action: String(action).slice(0, 10) })
+  }));
+}
+

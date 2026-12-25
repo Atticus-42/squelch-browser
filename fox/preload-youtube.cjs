@@ -96,7 +96,7 @@ function install(config) {
     // Sized like YouTube's own control buttons: a 24px icon centred in the button, so the row lines up.
     ".squelch-yt-btn{opacity:.9;cursor:pointer;display:inline-flex!important;align-items:center;justify-content:center;padding:0!important}.squelch-yt-btn:hover{opacity:1}",
     ".squelch-yt-btn svg{width:24px!important;height:24px!important;flex:none;fill:none;stroke:#fff;stroke-width:2.8;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}",
-    '.squelch-yt-btn[aria-pressed="true"] svg{stroke:#ff9a4d}',
+    '.squelch-yt-btn[aria-pressed="true"] svg{stroke:#fed504}',
     ".squelch-dislike-count{margin-left:6px;font:inherit}",
     // Expand: a wide player with the page still below it (not fullscreen). On YouTube it is theater
     // mode made as tall as the window under YouTube's top bar; the title, comments and
@@ -107,8 +107,8 @@ function install(config) {
     ".squelch-yt-expanded-player .html5-video-container{width:100%!important;height:100%!important}",
     ".squelch-yt-expanded-player video{width:100%!important;height:100%!important;left:0!important;top:0!important;object-fit:contain!important}",
     "html.squelch-yt-expanded .squelch-yt-dim{display:none!important}",
-    ".squelch-yt-osd{position:absolute;top:14%;left:50%;transform:translateX(-50%);z-index:60;display:flex;gap:10px;align-items:center;padding:8px 14px;border-radius:10px;background:rgba(20,14,10,.82);color:#fff;font:500 15px Roboto,Arial,sans-serif;opacity:0;pointer-events:none;transition:opacity .15s}",
-    ".squelch-yt-osd.squelch-show{opacity:1;pointer-events:auto}.squelch-yt-osd input{width:120px;accent-color:#ff9a4d}"
+    ".squelch-yt-osd{position:absolute;top:14%;left:50%;transform:translateX(-50%);z-index:60;display:flex;gap:10px;align-items:center;padding:8px 14px;border-radius:10px;background:rgba(10,24,25,.82);color:#fff;font:500 15px Roboto,Arial,sans-serif;opacity:0;pointer-events:none;transition:opacity .15s}",
+    ".squelch-yt-osd.squelch-show{opacity:1;pointer-events:auto}.squelch-yt-osd input{width:120px;accent-color:#fed504}"
   ];
   if (config.hideEndCards) css.push(".ytp-ce-element,.ytp-ce-covering-overlay,.ytp-cards-teaser,.ytp-cards-button,.ytp-endscreen-content,.html5-endscreen,.annotation,.video-annotations,.iv-drawer,.iv-branding{display:none!important}");
   try { webFrame?.insertCSS(css.join("\n")); } catch { /* optional */ }

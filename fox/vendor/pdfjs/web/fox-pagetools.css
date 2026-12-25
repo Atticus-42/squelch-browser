@@ -1,4 +1,29 @@
-/* Squelch's page tools panel (not part of pdf.js). Colours come from the viewer's own theme. */
+/* Squelch's page tools panel (not part of pdf.js), and Squelch's paper for the viewer around it.
+   viewer.css loads after this file, so the colours need the doubled :root to win. High contrast keeps
+   the viewer's own system colours. */
+@media (forced-colors: none) {
+  :root:root {
+    --main-color: light-dark(#0b1d1f, #f3f4e9);
+    --body-bg-color: light-dark(#b9ccc4, #0a1819);
+    --toolbar-bg-color: light-dark(#cfddd6, #183335);
+    --toolbar-border-color: light-dark(#8fa9a0, #34585a);
+    --sidebar-toolbar-bg-color: light-dark(#dde8e2, #112729);
+    --sidebar-narrow-bg-color: light-dark(#dde8e2, #112729);
+    --field-color: light-dark(#0b1d1f, #f3f4e9);
+    --field-bg-color: light-dark(#ffffff, #0d2022);
+    --field-border-color: light-dark(#4f6f6a, #7f9f9a);
+    --dropdown-btn-bg-color: light-dark(#f5f9f5, #0d2022);
+    --button-hover-color: light-dark(#b4c8bf, #28494b);
+    --toggled-btn-bg-color: light-dark(#b4c8bf, #28494b);
+    --doorhanger-bg-color: light-dark(#f5f9f5, #1d3b3d);
+    --doorhanger-border-color: light-dark(#4f6f6a, #7f9f9a);
+    --doorhanger-separator-color: light-dark(#8fa9a0, #34585a);
+    --separator-color: light-dark(#8fa9a0, #34585a);
+    --progressBar-color: light-dark(#0d4a50, #fed504);
+    --progressBar-bg-color: light-dark(#cfddd6, #183335);
+    --progressBar-blend-color: light-dark(#4f6f6a, #ffe45c);
+  }
+}
 .foxPtToggle {
   font: message-box;
   color: var(--main-color);

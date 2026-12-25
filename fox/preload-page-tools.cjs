@@ -758,7 +758,7 @@ if (config?.resumeVideos) {
   };
   const save = video => {
     if (!qualifies(video) || !(video.currentTime > 0)) return;
-    ipcRenderer.send("fox:watch:save", { position: Math.floor(video.currentTime), duration: Math.floor(video.duration), settled: settled(video) });
+    ipcRenderer.send("fox:watch:save", { position: Math.floor(video.currentTime), duration: Math.floor(video.duration), settled: settled(video), playing: !video.paused && !video.ended });
   };
   const clock = seconds => {
     const total = Math.max(0, Math.floor(seconds));
@@ -771,26 +771,45 @@ if (config?.resumeVideos) {
     if (prompted.has(video) || !qualifies(video)) return;
     prompted.add(video);
     let saved = null;
-    try { saved = await ipcRenderer.invoke("fox:watch:position"); } catch { return; }
+    try { saved = await ipcRenderer.invoke("fox:watch:position", video.duration); } catch { return; }
     const position = Number(saved?.position);
     // Not when this is another video than the one saved, or the person is already past that point.
     const page = location.href.split("#")[0];
-    const pointless = () => !video.isConnected || !(Math.abs(Number(saved.duration) - video.duration) <= 30)
-      || video.currentTime >= position - 5 || settled(video) || location.href.split("#")[0] !== page;
-    if (!(position >= 30) || pointless()) return;
+    const another = () => !video.isConnected || !(Math.abs(Number(saved.duration) - video.duration) <= 30) || location.href.split("#")[0] !== page;
+    const pointless = () => another() || video.currentTime >= position - 5 || settled(video);
+    if (!(position >= 30) || another()) return;
+    const resumeHere = () => {
+      ownSeekAt = Date.now();
+      video.currentTime = Math.min(position, video.duration);
+    };
+    const beginAgain = () => {
+      ownSeekAt = Date.now();
+      chosen.add(video);
+      video.currentTime = 0;
+      ipcRenderer.send("fox:watch:save", { position: 0, duration: Math.floor(video.duration), startOver: true });
+    };
+    // Already chosen on the start page. Should the player ignore the move, the offer comes after all.
+    // Start over also holds when the site has already gone to its own remembered place.
+    if (saved.open === "over") return beginAgain();
+    if (pointless()) return;
+    if (saved.open === "resume") {
+      resumeHere();
+      setTimeout(() => { if (!pointless()) { prompted.delete(video); void offer(video); } }, 2000);
+      return;
+    }
     const host = document.createElement("squelch-resume-prompt");
     host.style.cssText = "all: initial; position: fixed; z-index: 2147483647; inset: auto; pointer-events: none;";
     const shadow = host.attachShadow({ mode: config.testing ? "open" : "closed" });
     const bar = document.createElement("div");
     bar.setAttribute("role", "group");
     bar.setAttribute("aria-label", "Resume this video");
-    bar.style.cssText = "position: fixed; left: 0; top: 0; display: flex; align-items: center; gap: 4px; padding: 5px 8px; border-radius: 18px; background: rgba(24,18,14,.9); color: #fff; font: 600 13px/1 system-ui, 'Segoe UI', sans-serif; white-space: nowrap; box-shadow: 0 2px 10px rgba(0,0,0,.4); transition: opacity .4s; pointer-events: auto;";
+    bar.style.cssText = "position: fixed; left: 0; top: 0; display: flex; align-items: center; gap: 4px; padding: 5px 8px; border-radius: 18px; background: rgba(10,24,25,.9); color: #fff; font: 600 13px/1 system-ui, 'Segoe UI', sans-serif; white-space: nowrap; box-shadow: 0 2px 10px rgba(0,0,0,.4); transition: opacity .4s; pointer-events: auto;";
     const choice = (id, text, accent) => {
       const button = document.createElement("button");
       button.type = "button";
       button.id = id;
       button.textContent = text;
-      button.style.cssText = `all: initial; cursor: pointer; padding: 6px 10px; border-radius: 13px; font: inherit; color: ${accent ? "#1b120d" : "#fff"}; background: ${accent ? "#ff9d4d" : "transparent"};`;
+      button.style.cssText = `all: initial; cursor: pointer; padding: 6px 10px; border-radius: 13px; font: inherit; color: ${accent ? "#071011" : "#fff"}; background: ${accent ? "#fed504" : "transparent"};`;
       return button;
     };
     const resume = choice("resume", `Resume from ${clock(position)}`, true);
@@ -849,15 +868,11 @@ if (config?.resumeVideos) {
     video.addEventListener("emptied", close); // another video in the same player gets its own offer
     // Resume does not mark the place as chosen: if the player ignores the seek, the saved place survives.
     resume.addEventListener("click", () => {
-      ownSeekAt = Date.now();
-      video.currentTime = Math.min(position, video.duration);
+      resumeHere();
       close();
     });
     startOver.addEventListener("click", () => {
-      ownSeekAt = Date.now();
-      chosen.add(video);
-      video.currentTime = 0;
-      ipcRenderer.send("fox:watch:save", { position: 0, duration: Math.floor(video.duration), startOver: true });
+      beginAgain();
       close();
     });
   };
@@ -903,7 +918,7 @@ if (config?.scrollToTop && isTop) {
     button.title = "Scroll to the top of the page (Squelch)";
     button.setAttribute("aria-label", "Scroll to the top of the page (Squelch)");
     button.textContent = "↑";
-    button.style.cssText = "position: fixed; right: 22px; bottom: 22px; width: 40px; height: 40px; border: 0; border-radius: 50%; background: rgba(30,22,17,.82); color: #fff; font: 700 18px/40px system-ui, sans-serif; cursor: pointer; box-shadow: 0 4px 14px rgba(0,0,0,.35); opacity: 0; transform: translateY(8px); transition: opacity .2s, transform .2s; pointer-events: none;";
+    button.style.cssText = "position: fixed; right: 22px; bottom: 22px; width: 40px; height: 40px; border: 0; border-radius: 50%; background: rgba(10,24,25,.82); color: #fff; font: 700 18px/40px system-ui, sans-serif; cursor: pointer; box-shadow: 0 4px 14px rgba(0,0,0,.35); opacity: 0; transform: translateY(8px); transition: opacity .2s, transform .2s; pointer-events: none;";
     // Animated, unless the person asked for less motion (Windows "Animation effects" off): then straight there.
     button.addEventListener("click", () => window.scrollTo({ top: 0, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" }));
     shadow.append(button);
@@ -964,7 +979,7 @@ if (config?.videoButton) {
     const label = document.createElement("span");
     label.textContent = "Download";
     button.append(icon, label);
-    button.style.cssText = "all: initial; position: fixed; left: 0; top: 0; box-sizing: border-box; display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 14px 0 11px; border: 1px solid rgba(255,255,255,.28); border-radius: 17px; background: rgba(24,18,14,.82); color: #fff; font: 600 13px/1 system-ui, 'Segoe UI', sans-serif; white-space: nowrap; cursor: pointer; box-shadow: 0 2px 10px rgba(0,0,0,.4); opacity: 0; visibility: hidden; pointer-events: none;";
+    button.style.cssText = "all: initial; position: fixed; left: 0; top: 0; box-sizing: border-box; display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 14px 0 11px; border: 1px solid rgba(255,255,255,.28); border-radius: 17px; background: rgba(10,24,25,.82); color: #fff; font: 600 13px/1 system-ui, 'Segoe UI', sans-serif; white-space: nowrap; cursor: pointer; box-shadow: 0 2px 10px rgba(0,0,0,.4); opacity: 0; visibility: hidden; pointer-events: none;";
     shadow.append(button);
     if (config.testing) host.dataset.shown = "false";
 
@@ -1565,7 +1580,7 @@ if (isTop && web) {
     const host = document.createElement("fox-fact-check");
     host.style.cssText = "all: initial; position: fixed; z-index: 2147483647; top: 0; left: 0; width: 0; height: 0;";
     const shadow = host.attachShadow({ mode: config?.testing ? "open" : "closed" });
-    const box = el("section", "position:fixed;top:16px;right:16px;width:360px;max-height:calc(100vh - 32px);display:flex;flex-direction:column;border-radius:14px;background:rgba(24,18,14,.96);color:#f5ece5;box-shadow:0 12px 40px rgba(0,0,0,.45);border:1px solid rgba(255,255,255,.08);font:13px/1.5 system-ui,'Segoe UI',sans-serif;overflow:hidden");
+    const box = el("section", "position:fixed;top:16px;right:16px;width:360px;max-height:calc(100vh - 32px);display:flex;flex-direction:column;border-radius:14px;background:rgba(10,24,25,.96);color:#f3f4e9;box-shadow:0 12px 40px rgba(0,0,0,.45);border:1px solid rgba(255,255,255,.08);font:13px/1.5 system-ui,'Segoe UI',sans-serif;overflow:hidden");
     box.setAttribute("aria-label", "Fact check");
     const head = el("header", "display:flex;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid rgba(255,255,255,.08)");
     const title = el("strong", "flex:1;font-size:13px;letter-spacing:.02em", "✓ Fact check");
@@ -1578,17 +1593,17 @@ if (isTop && web) {
     const collapse = button("–", "Make it small");
     const close = button("×", "Close");
     head.append(title, report, collapse, close);
-    const status = el("div", "display:flex;align-items:center;gap:8px;padding:8px 12px;color:#cbbba9;font-size:12px");
-    const spinner = el("span", "width:12px;height:12px;border:2px solid rgba(255,255,255,.2);border-top-color:#f07a2b;border-radius:50%;flex:0 0 auto");
+    const status = el("div", "display:flex;align-items:center;gap:8px;padding:8px 12px;color:#b4c8c2;font-size:12px");
+    const spinner = el("span", "width:12px;height:12px;border:2px solid rgba(255,255,255,.2);border-top-color:#fed504;border-radius:50%;flex:0 0 auto");
     spinner.animate([{ transform: "rotate(0deg)" }, { transform: "rotate(360deg)" }], { duration: 900, iterations: Infinity });
     const statusText = el("span", "", "Starting…");
     status.append(spinner, statusText);
     const overall = el("div", "display:none;gap:10px;align-items:flex-start;margin:4px 12px 8px;padding:10px;border-radius:10px;background:rgba(255,255,255,.05)");
     const list = el("ol", "list-style:none;margin:0;padding:4px 12px 8px;overflow-y:auto;display:flex;flex-direction:column;gap:8px");
-    const foot = el("p", "margin:0;padding:8px 12px 10px;color:#8f7d6f;font-size:11px;border-top:1px solid rgba(255,255,255,.06)", "AI can make mistakes — open the sources and judge for yourself.");
+    const foot = el("p", "margin:0;padding:8px 12px 10px;color:#a4bbb5;font-size:11px;border-top:1px solid rgba(255,255,255,.06)", "AI can make mistakes — open the sources and judge for yourself.");
     box.append(head, status, overall, list, foot);
-    const pill = el("button", "position:fixed;top:16px;right:16px;display:none;border:0;border-radius:999px;padding:6px 12px;background:rgba(24,18,14,.96);color:#f5ece5;font:600 12px system-ui,sans-serif;box-shadow:0 6px 20px rgba(0,0,0,.4);cursor:pointer", "✓ Fact check");
-    const hud = el("div", "position:fixed;display:none;max-width:420px;padding:8px 10px;border-radius:10px;background:rgba(20,15,12,.92);color:#fff;font:13px/1.4 system-ui,sans-serif;box-shadow:0 6px 20px rgba(0,0,0,.45);cursor:pointer");
+    const pill = el("button", "position:fixed;top:16px;right:16px;display:none;border:0;border-radius:999px;padding:6px 12px;background:rgba(10,24,25,.96);color:#f3f4e9;font:600 12px system-ui,sans-serif;box-shadow:0 6px 20px rgba(0,0,0,.4);cursor:pointer", "✓ Fact check");
+    const hud = el("div", "position:fixed;display:none;max-width:420px;padding:8px 10px;border-radius:10px;background:rgba(10,24,25,.92);color:#fff;font:13px/1.4 system-ui,sans-serif;box-shadow:0 6px 20px rgba(0,0,0,.45);cursor:pointer");
     shadow.append(box, pill, hud);
     (document.documentElement ?? document).append(host);
     collapse.addEventListener("click", () => { box.style.display = "none"; pill.style.display = "block"; });
@@ -1654,7 +1669,7 @@ if (isTop && web) {
     top.append(chip(claim.verdict), text);
     const range = mode === "article" ? highlight(claim) : null;
     if (claim.at || range) {
-      const jump = el("button", "flex:0 0 auto;border:0;border-radius:999px;padding:1px 8px;background:rgba(240,122,43,.18);color:#ffb27a;font:600 11px system-ui,sans-serif;cursor:pointer", claim.at ? `▶ ${claim.at}` : "Show");
+      const jump = el("button", "flex:0 0 auto;border:0;border-radius:999px;padding:1px 8px;background:rgba(255,255,255,.12);color:#f3f4e9;font:600 11px system-ui,sans-serif;cursor:pointer", claim.at ? `▶ ${claim.at}` : "Show");
       jump.title = claim.at ? "Play the video from here" : "Show it in the page";
       jump.addEventListener("click", () => {
         if (claim.at) {
@@ -1664,11 +1679,11 @@ if (isTop && web) {
       });
       top.append(jump);
     }
-    item.append(top, el("p", "margin:6px 0 0;color:#e6d9cc", claim.explanation));
+    item.append(top, el("p", "margin:6px 0 0;color:#e6ebe2", claim.explanation));
     if (claim.sources?.length) {
       const sources = el("div", "margin-top:6px;display:flex;flex-wrap:wrap;gap:4px 10px;font-size:12px");
       for (const source of claim.sources.slice(0, 4)) {
-        const link = el("a", "color:#ff9a4d;text-decoration:none", source.title);
+        const link = el("a", "color:#f3f4e9;text-decoration:underline", source.title);
         link.href = source.url;
         link.target = "_blank";
         link.rel = "noreferrer";
@@ -1782,8 +1797,8 @@ if (reddit && isTop) {
   style.textContent = [
     reddit.hidePromoted ? "shreddit-ad-post, shreddit-comments-page-ad, shreddit-sidebar-ad, .promotedlink, .promoted, [data-promoted=\"true\"], xpromo-nsfw-blocking-modal, xpromo-app-selector, shreddit-experience-tree, [bundlename*=\"xpromo\"] { display: none !important; }" : "",
     ".fox-filtered { display: none !important; }",
-    ".fox-selected { outline: 2px solid #f07a2b !important; outline-offset: 2px; border-radius: 4px; }",
-    ".fox-page-marker { margin: 12px 0; padding: 6px 10px; border-radius: 6px; background: rgba(240,122,43,.12); color: #c4531a; font: 600 12px system-ui, sans-serif; }"
+    ".fox-selected { outline: 2px solid #1d7f86 !important; outline-offset: 2px; border-radius: 4px; }",
+    ".fox-page-marker { margin: 12px 0; padding: 6px 10px; border-radius: 6px; background: rgba(29,127,134,.16); color: inherit; font: 600 12px system-ui, sans-serif; }"
   ].join("\n");
   const applyFilters = root => {
     if (!subs.size && !users.size && !words.length) return;
@@ -1808,17 +1823,17 @@ if (reddit && isTop) {
     ".fox-user-tag { display: inline-block; margin: 0 4px; padding: 0 6px; border: 0; border-radius: 9px; font: 600 11px/16px system-ui, sans-serif; cursor: pointer; vertical-align: baseline; }",
     ".fox-user-tag.fox-tag-empty { padding: 0 4px; background: transparent; color: inherit; opacity: .35; font-weight: 400; }",
     ".fox-user-tag.fox-tag-empty:hover, .fox-user-tag:focus-visible { opacity: 1; outline: 1px solid currentColor; }",
-    "#fox-tag-pop { position: absolute; z-index: 2147483000; width: 230px; padding: 10px; border-radius: 8px; border: 1px solid #b9b3ad; background: #fff; color: #222; box-shadow: 0 6px 22px rgba(0,0,0,.28); font: 13px system-ui, sans-serif; }",
+    "#fox-tag-pop { position: absolute; z-index: 2147483000; width: 230px; padding: 10px; border-radius: 8px; border: 1px solid #4f6f6a; background: #fff; color: #222; box-shadow: 0 6px 22px rgba(0,0,0,.28); font: 13px system-ui, sans-serif; }",
     "#fox-tag-pop label { display: block; margin-bottom: 6px; font-weight: 600; }",
-    "#fox-tag-pop input[type=text] { box-sizing: border-box; width: 100%; padding: 4px 6px; font: inherit; color: inherit; background: #fff; border: 1px solid #b9b3ad; border-radius: 4px; }",
+    "#fox-tag-pop input[type=text] { box-sizing: border-box; width: 100%; padding: 4px 6px; font: inherit; color: inherit; background: #fff; border: 1px solid #4f6f6a; border-radius: 4px; }",
     "#fox-tag-pop .fox-swatches { display: flex; gap: 5px; margin: 8px 0; }",
     "#fox-tag-pop .fox-swatches button { width: 20px; height: 20px; padding: 0; border-radius: 50%; border: 2px solid transparent; cursor: pointer; }",
     "#fox-tag-pop .fox-swatches button[aria-pressed=true] { border-color: #222; }",
     "#fox-tag-pop .fox-tag-actions { display: flex; gap: 6px; justify-content: flex-end; }",
     "#fox-tag-pop .fox-tag-actions button { padding: 3px 10px; font: inherit; cursor: pointer; }",
-    "@media (prefers-color-scheme: dark) { #fox-tag-pop { background: #2a2623; color: #eee; border-color: #5b544e; } #fox-tag-pop input[type=text] { background: #1c1917; border-color: #5b544e; } #fox-tag-pop .fox-swatches button[aria-pressed=true] { border-color: #fff; } }",
+    "@media (prefers-color-scheme: dark) { #fox-tag-pop { background: #1d3b3d; color: #f3f4e9; border-color: #7f9f9a; } #fox-tag-pop input[type=text] { background: #0d2022; border-color: #7f9f9a; } #fox-tag-pop .fox-swatches button[aria-pressed=true] { border-color: #fff; } }",
     ".fox-expando-button { margin: 0 6px; padding: 0 8px; border: 1px solid #8a8a8a; border-radius: 4px; background: transparent; color: inherit; font: 12px/18px system-ui, sans-serif; cursor: pointer; }",
-    ".fox-expando-button:hover { border-color: #f07a2b; color: #f07a2b; }",
+    ".fox-expando-button:hover { border-color: currentColor; }",
     ".fox-expando { margin: 8px 0 8px 4px; }",
     ".fox-expando img, .fox-expando video { display: block; max-width: min(100%, 900px); max-height: 80vh; border-radius: 4px; }",
     ".fox-expando iframe { display: block; width: min(100%, 720px); aspect-ratio: 16 / 9; border: 0; border-radius: 4px; }",
@@ -2277,14 +2292,14 @@ if (config?.jsonViewer && isTop && /^(application|text)\/([\w.-]+\+)?json$/iu.te
     };
     const style = make("style");
     style.textContent = [
-      ":root { color-scheme: light dark; --j-bg: #fbfaf9; --j-text: #26221f; --j-muted: #7a736d; --j-key: #8a3b12; --j-string: #1a7f37; --j-number: #0b5cad; --j-bool: #8250df; --j-null: #a0a0a0; --j-border: #d9d3cd; --j-hover: #efe9e3; --j-accent: #c4531a; }",
-      "@media (prefers-color-scheme: dark) { :root { --j-bg: #1c1917; --j-text: #ece6e0; --j-muted: #a39a92; --j-key: #f0a070; --j-string: #7ee787; --j-number: #79c0ff; --j-bool: #d2a8ff; --j-null: #8b8b8b; --j-border: #3d3732; --j-hover: #2a2623; --j-accent: #f07a2b; } }",
+      ":root { color-scheme: light dark; --j-bg: #f5f9f5; --j-text: #0b1d1f; --j-muted: #355150; --j-key: #0d4a50; --j-string: #0f6a2e; --j-number: #0b5cad; --j-bool: #6b34c9; --j-null: #5c6f6b; --j-border: #8fa9a0; --j-hover: #dde8e2; --j-accent: #0d4a50; --j-on-accent: #ffffff; }",
+      "@media (prefers-color-scheme: dark) { :root { --j-bg: #112729; --j-text: #f3f4e9; --j-muted: #a4bbb5; --j-key: #8fd6cf; --j-string: #7ee787; --j-number: #79c0ff; --j-bool: #d2a8ff; --j-null: #9fb2ad; --j-border: #34585a; --j-hover: #1d3b3d; --j-accent: #fed504; --j-on-accent: #071011; } }",
       "html, body { margin: 0; background: var(--j-bg); color: var(--j-text); }",
       "#fox-json { font: 13px/1.5 ui-monospace, Consolas, 'Cascadia Mono', monospace; padding: 0 16px 24px; }",
       "#fox-json .j-bar { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 0 -16px 12px; padding: 8px 16px; background: var(--j-bg); border-bottom: 1px solid var(--j-border); font: 13px system-ui, sans-serif; }",
       "#fox-json .j-bar button { padding: 3px 11px; border: 1px solid var(--j-border); border-radius: 6px; background: transparent; color: var(--j-text); font: inherit; cursor: pointer; }",
       "#fox-json .j-bar button:hover { border-color: var(--j-accent); }",
-      "#fox-json .j-bar button[aria-pressed=true] { background: var(--j-accent); border-color: var(--j-accent); color: #fff; }",
+      "#fox-json .j-bar button[aria-pressed=true] { background: var(--j-accent); border-color: var(--j-accent); color: var(--j-on-accent); }",
       "#fox-json .j-sep { width: 1px; align-self: stretch; background: var(--j-border); margin: 0 4px; }",
       "#fox-json .j-note { color: var(--j-muted); margin-left: auto; }",
       "#fox-json pre { margin: 0; white-space: pre-wrap; word-break: break-word; }",

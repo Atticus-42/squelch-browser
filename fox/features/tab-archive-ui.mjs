@@ -1,4 +1,5 @@
 import { BrowserWindow, ipcMain, nativeTheme } from "electron";
+import { pageBackground } from "../appearance.mjs";
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { ctx } from "../app-context.mjs";
@@ -212,7 +213,7 @@ export async function restoreArchived(ids, { undo = false } = {}) {
 export function openArchiveWindow() {
   if (!archiveWindow || archiveWindow.isDestroyed()) {
     archiveWindow = new BrowserWindow({ width: 1000, height: 720, minWidth: 700, minHeight: 460,
-      title: `${ctx.APP_NAME} Archived tabs`, icon: ctx.ICON_PATH, backgroundColor: nativeTheme.shouldUseDarkColors ? "#16110e" : "#e9e3de",
+      title: `${ctx.APP_NAME} Archived tabs`, icon: ctx.ICON_PATH, backgroundColor: pageBackground(nativeTheme.shouldUseDarkColors),
       webPreferences: { preload: join(ctx.here, "preload-ui.cjs"), nodeIntegration: false, contextIsolation: true, sandbox: true } });
     archiveWindow.setMenuBarVisibility(false);
     archiveWindow.webContents.setWindowOpenHandler(() => ({ action: "deny" }));

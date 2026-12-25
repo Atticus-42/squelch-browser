@@ -104,7 +104,7 @@ async function mount(extra = {}) {
   await new Promise(resolve => setTimeout(resolve, 0));
   const document = window.document;
   const input = document.querySelector("#palette-input");
-  const rows = () => [...document.querySelectorAll("#palette-results li")];
+  const rows = () => [...document.querySelectorAll('#palette-results [role="option"]')];
   // The label span can also hold a grey detail (a tab's host); the row's own text is its first node.
   const labels = () => rows().map(row => row.querySelector(".label").firstChild.textContent);
   const rowOf = label => rows().find(row => row.querySelector(".label").firstChild.textContent === label);

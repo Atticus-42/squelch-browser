@@ -1,25 +1,24 @@
 :root { font: 15px/1.55 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; color: var(--fox-text); background: var(--fox-bg); }
-html, body { min-height: 100%; margin: 0; background: radial-gradient(circle at 50% 0%, color-mix(in srgb, var(--fox-orange) 10%, var(--fox-bg)) 0%, var(--fox-bg) 55%); }
+html, body { min-height: 100%; margin: 0; background: var(--fox-bg); }
 main { max-width: 620px; margin: 0 auto; padding: 14vh 28px 48px; }
-.logo { width: 52px; height: 52px; opacity: .9; }
+.logo { width: 52px; height: 52px; }
 body.certificate .logo { filter: grayscale(.2) hue-rotate(-20deg); }
-h1 { margin: 18px 0 8px; font-size: 26px; font-weight: 600; }
+h1 { margin: 18px 0 8px; font: 700 32px/1.15 var(--fox-display); }
 body.certificate h1 { color: var(--fox-danger); }
 #message { margin: 0 0 6px; color: var(--fox-text); }
 #address { margin: 0 0 18px; color: var(--fox-faint); font-size: 13px; word-break: break-all; }
 #hints { margin: 0 0 22px; padding-left: 20px; color: var(--fox-muted); }
 #hints li { margin: 4px 0; }
-#retry-status { min-height: 20px; margin: 0 0 12px; color: var(--fox-orange-light); font-size: 13px; }
+#retry-status { min-height: 20px; margin: 0 0 12px; color: var(--fox-muted); font-size: 13px; }
 .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
-button { height: 36px; padding: 0 16px; border: 1px solid var(--fox-border); border-radius: 8px; background: var(--fox-surface); color: var(--fox-text); font: inherit; cursor: pointer; }
-button:hover { border-color: var(--fox-rust); }
-button.primary { background: var(--fox-orange); border-color: var(--fox-orange); color: var(--fox-on-accent); font-weight: 600; }
-button.primary:hover { background: var(--fox-rust); }
+button { height: 36px; padding: 0 16px; border: 1px solid var(--fox-control-line); border-radius: var(--fox-radius-control); background: var(--fox-surface); color: var(--fox-text); font: inherit; cursor: pointer; }
+button:hover { border-color: var(--fox-text); }
+button.primary { font-weight: 600; }
 button.danger { background: transparent; border-color: color-mix(in srgb, var(--fox-danger) 50%, transparent); color: var(--fox-danger); }
 button.danger:hover { background: color-mix(in srgb, var(--fox-danger) 12%, transparent); }
-a { color: var(--fox-orange-light); }
-#archive { display: inline-block; padding: 7px 16px; border: 1px solid var(--fox-border); border-radius: 8px; background: var(--fox-surface); color: var(--fox-text); text-decoration: none; }
-#archive:hover { border-color: var(--fox-rust); }
+a { color: var(--fox-text); }
+#archive { display: inline-block; padding: 7px 16px; border: 1px solid var(--fox-control-line); border-radius: var(--fox-radius-control); background: var(--fox-surface); color: var(--fox-text); text-decoration: none; }
+#archive:hover { border-color: var(--fox-text); }
 details { margin-top: 26px; color: var(--fox-muted); }
 summary { cursor: pointer; color: var(--fox-faint); }
 #cert-detail { font-size: 13px; }

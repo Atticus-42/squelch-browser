@@ -3,7 +3,7 @@ import { createCipheriv, createDecipheriv, randomBytes as cryptoRandomBytes, scr
 
 // Settings that travel in a backup. Certificate exceptions stay on this PC.
 export const BACKUP_SETTING_KEYS = Object.freeze([
-  "focusPreferences", "ui", "bookmarks", "savedGroups", "workspaces", "blockerAllowlist", "popupAllowlist", "neverSleepSites", "memorySaverMinutes", "tabArchiveHours",
+  "focusPreferences", "ui", "startPage", "bookmarks", "savedGroups", "workspaces", "blockerAllowlist", "popupAllowlist", "neverSleepSites", "memorySaverMinutes", "tabArchiveHours",
   "sponsorCategories", "youtubeSpeed", "youtubeQuality", "readingList", "translation", "neverSaveLogins", "downloads", "sitePermissions", "boosts", "defaultZoom"
 ]);
 export const BACKUP_PARTS = Object.freeze(["settings", "passwords", "history", "tabs"]);

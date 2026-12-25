@@ -122,7 +122,7 @@ export function sponsorSkipScript(videoId, segments) {
   function toast(video, segment) {
     const host = document.createElement("div");
     const root = host.attachShadow({ mode: "closed" });
-    root.innerHTML = '<style>div{position:fixed;left:24px;bottom:84px;z-index:2147483647;display:flex;gap:12px;align-items:center;padding:10px 14px;border-radius:10px;background:#261811;color:#fbeee0;font:14px Segoe UI,sans-serif;box-shadow:0 8px 24px rgba(0,0,0,.45)}button{border:1px solid #f07a2b;border-radius:6px;background:none;color:#ff9a4d;font:inherit;padding:3px 10px;cursor:pointer}</style><div><span></span><button>Undo</button></div>';
+    root.innerHTML = '<style>div{position:fixed;left:24px;bottom:84px;z-index:2147483647;display:flex;gap:12px;align-items:center;padding:10px 14px;border:1px solid #7f9f9a;border-radius:2px;background:#1d3b3d;color:#f3f4e9;font:14px Segoe UI,sans-serif}button{border:1px solid #7f9f9a;border-radius:2px;background:none;color:#f3f4e9;font:inherit;padding:3px 10px;cursor:pointer}</style><div><span></span><button>Undo</button></div>';
     root.querySelector("span").textContent = "Skipped " + (labels[segment.category] || "segment").toLowerCase();
     root.querySelector("button").addEventListener("click", () => { video.currentTime = segment.start; host.remove(); });
     document.documentElement.append(host);

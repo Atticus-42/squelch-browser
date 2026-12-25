@@ -37,6 +37,16 @@ for (const [selector, name] of [["#theme-choice", "theme"], ["#density-choice", 
   });
 }
 
+/* Start page */
+const startPageChoice = document.querySelector("#start-page");
+startPageChoice.addEventListener("change", () => void window.foxSettings.setStartPage?.(startPageChoice.value));
+function renderStartPage(startPage) {
+  document.querySelector("#start-page-row").hidden = !startPage;
+  if (!startPage) return;
+  if (startPage.ownPage && !startPageChoice.querySelector('[value="own"]')) startPageChoice.prepend(new Option("This edition's own page", "own"));
+  if (document.activeElement !== startPageChoice) startPageChoice.value = startPage.ownPage && !startPage.squelch ? "own" : startPage.template;
+}
+
 /* Appearance */
 function renderAppearance(appearance) {
   if (!appearance) return;
@@ -199,7 +209,7 @@ const TOOL_PREFS = [
   ["#pref-yt-channel-speed", "youtubeChannelSpeed"], ["#pref-yt-end-cards", "youtubeHideEndCards"], ["#pref-yt-screenshot", "youtubeScreenshot"]
 ];
 // Resume where you stopped, and the new tab's Continue watching row.
-TOOL_PREFS.push(["#pref-resume-videos", "resumeVideos"], ["#pref-continue-watching", "continueWatching"]);
+TOOL_PREFS.push(["#pref-resume-videos", "resumeVideos"], ["#pref-continue-watching", "continueWatching"], ["#pref-hide-viewing", "hideViewing"]);
 for (const [selector, name] of TOOL_PREFS) {
   document.querySelector(selector).addEventListener("change", async event => {
     await window.foxSettings.setUiPref?.(name, event.target.checked);
@@ -664,7 +674,7 @@ function renderFocusSettings(info) {
   else if (!running && focusTimer) { clearInterval(focusTimer); focusTimer = null; }
   const left = Math.max(0, Math.ceil((info.endAt - Date.now()) / 60000));
   if (!focusDirty) { focusSites.value = info.sites.join("\n"); focusQuiet.checked = info.quietNotifications; }
-  document.querySelector("#focus-summary").textContent = info.running && left > 0 ? (info.kind === "break" ? "Break" : "Focus session") + ": " + left + " min left" : "Ready for your next focus session. Use the timer in the toolbar to begin.";
+  document.querySelector("#focus-summary").textContent = info.running && left > 0 ? (info.kind === "break" ? "Break" : "Focus session") + ": " + left + " min left" : "Ready for your next focus session. Use Focus session in Squelch's menu or the command bar to begin.";
   document.querySelector("#focus-totals").textContent = info.sessionsCompleted + " sessions completed | " + info.minutesThisWeek + " minutes focused this week";
 }
 
@@ -768,6 +778,7 @@ async function render() {
     `${state.historySize ?? 0} ${state.historySize === 1 ? "site" : "sites"} in history`;
   verticalTabsPref.checked = Boolean(state.ui?.verticalTabs);
   renderAppearance(state.appearance);
+  renderStartPage(state.startPage);
   markCurrentSection();
   restoreSessionPref.checked = state.ui?.restoreSession !== false;
   void renderTranslation(state.translation);

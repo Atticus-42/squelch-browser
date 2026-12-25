@@ -67,6 +67,17 @@ test("#brand is a real button with aria-haspopup=menu and opens the app menu on 
   assert.deepEqual(ctx.errors, []);
 });
 
+test("the bolt marks the current tab, once, and is hidden from screen readers", async t => {
+  const tabs = ["one", "two"].map(id => ({ id, title: id, url: `https://${id}.test` }));
+  const ctx = await mountApp({ tabs, activeTabId: "two", bookmarks: [], groups: [], ui: {} });
+  t.after(() => ctx.dom.window.close());
+  const bolts = [...ctx.window.document.querySelectorAll(".tab .now")];
+  assert.equal(bolts.length, 1);
+  assert.equal(bolts[0].closest(".tab").dataset.tabId, "two");
+  assert.equal(bolts[0].getAttribute("aria-hidden"), "true");
+  assert.deepEqual(ctx.errors, []);
+});
+
 test("hovering command bar rows updates selection in place without rebuilding the list", async t => {
   const initial = {
     tabs: [
@@ -86,7 +97,7 @@ test("hovering command bar rows updates selection in place without rebuilding th
   const { document, MouseEvent, KeyboardEvent } = ctx.window;
   const input = document.querySelector("#palette-input");
   const list = document.querySelector("#palette-results");
-  const rows = [...list.querySelectorAll("li")];
+  const rows = [...list.querySelectorAll('[role="option"]')];
   assert.ok(rows.length >= 3, "Expected at least 3 palette rows");
   assert.equal(rows[0].getAttribute("aria-selected"), "true");
   assert.equal(input.getAttribute("aria-activedescendant"), rows[0].id);
@@ -100,8 +111,7 @@ test("hovering command bar rows updates selection in place without rebuilding th
   rows[1].dispatchEvent(new MouseEvent("mousemove", { bubbles: true }));
   assert.equal(rows[0].isConnected, true);
   assert.equal(rows[1].isConnected, true);
-  assert.strictEqual(list.children[0], rows[0]);
-  assert.strictEqual(list.children[1], rows[1]);
+  assert.deepEqual([...list.querySelectorAll('[role="option"]')].slice(0, 2).map((row, index) => row === rows[index]), [true, true]);
   assert.equal(rows[0].getAttribute("aria-selected"), "false");
   assert.equal(rows[1].getAttribute("aria-selected"), "true");
   assert.equal(input.getAttribute("aria-activedescendant"), rows[1].id);
@@ -109,7 +119,7 @@ test("hovering command bar rows updates selection in place without rebuilding th
 
   // Moving again within the same row is a no-op.
   rows[1].dispatchEvent(new MouseEvent("mousemove", { bubbles: true }));
-  assert.strictEqual(list.children[1], rows[1]);
+  assert.equal(rows[1].isConnected, true);
   assert.equal(scrollCalls, 0);
 
   // Pressing Enter runs the hovered item. The command bar opens on recent commands, so find tab t3 by name.

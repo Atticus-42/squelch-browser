@@ -80,7 +80,7 @@ function renderFilters() {
 function renderRows() {
   const items = state.list.filter(matchesFilter);
   $("#empty").hidden = items.length > 0;
-  $("#empty").textContent = state.list.length ? "No downloads match this filter. Choose another filter to see your downloads." : "Nothing here yet. Paste a link above, drop one onto this window, or right-click a page and choose ?Download all links??.";
+  $("#empty").textContent = state.list.length ? "No downloads match this filter. Choose another filter to see your downloads." : "Nothing here yet. Paste a link above, drop one onto this window, or right-click a page and choose \"Download all links\".";
   $("#rows").replaceChildren(...items.map(item => {
     const row = document.createElement("tr");
     const name = document.createElement("td");

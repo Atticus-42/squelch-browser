@@ -3,24 +3,24 @@ body.manager { overflow: auto; }
 .bar h1 { flex: 1; }
 #report { display: block; flex: none; width: min(1040px, 100%); margin: 0 auto; padding: 28px; overflow: visible; }
 .intro { max-width: 720px; margin-bottom: 24px; }
-h2 { font-size: 20px; margin: 0 0 12px; }
+h2 { font: 700 21px/1.2 var(--fox-display); margin: 0 0 12px; }
 .intro h2 { font-size: 30px; line-height: 1.2; }
 p { color: var(--fox-muted); line-height: 1.55; }
-.eyebrow { color: var(--fox-orange-light); font-weight: 600; margin: 0 0 8px; }
+.eyebrow { color: var(--fox-muted); font-weight: 600; margin: 0 0 8px; }
 #totals { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
-.panel, .total-card { border: 1px solid var(--fox-border); border-radius: 12px; background: var(--fox-panel); padding: 20px; }
+.panel, .total-card { border: 1px solid var(--fox-border); border-radius: var(--fox-radius-control); background: var(--fox-panel); padding: 20px; }
 .total-card h2 { color: var(--fox-muted); font-size: 14px; }
-.total-card .number { font-size: 36px; font-weight: 650; color: var(--fox-text); margin: 6px 0; font-variant-numeric: tabular-nums; }
+.total-card .number { font: 700 42px/1.1 var(--fox-display); color: var(--fox-text); margin: 6px 0; font-variant-numeric: lining-nums tabular-nums; }
 .total-card dl { display: grid; grid-template-columns: 1fr auto; gap: 7px; font-size: 12px; }
 .total-card dd { margin: 0; font-variant-numeric: tabular-nums; }
 .total-card .savings { padding-top: 10px; border-top: 1px solid var(--fox-border); font-size: 12px; }
 .note { font-size: 12px; margin: 16px 0 26px; }
 .panel { margin: 18px 0; }
 #activity { width: 100%; height: auto; display: block; }
-#activity rect { fill: var(--fox-orange); }
+#activity rect { fill: var(--fox-faint); }
 #activity text { fill: var(--fox-muted); font: 11px "Segoe UI", sans-serif; }
 #activity .value { fill: var(--fox-text); }
-summary { cursor: pointer; padding: 10px 2px; color: var(--fox-orange-light); }
+summary { cursor: pointer; padding: 10px 2px; color: var(--fox-text); }
 .table-scroll { overflow-x: auto; }
 table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
 caption { text-align: left; padding: 8px; color: var(--fox-muted); }
@@ -30,9 +30,9 @@ th:first-child, td:first-child { text-align: left; }
 #domains li { padding: 8px 0; overflow-wrap: anywhere; }
 #domains .domain-count { float: right; margin-left: 14px; font-variant-numeric: tabular-nums; }
 #status { color: var(--fox-warn); }
-dialog { max-width: 480px; color: var(--fox-text); background: var(--fox-panel); border: 1px solid var(--fox-border); border-radius: 12px; padding: 24px; box-shadow: var(--fox-shadow); }
+dialog { max-width: 480px; color: var(--fox-text); background: var(--fox-panel); border: 1px solid var(--fox-control-line); border-radius: var(--fox-radius-control); padding: 24px; box-shadow: var(--fox-shadow); }
 dialog::backdrop { background: var(--fox-scrim); }
 dialog footer { display: flex; gap: 10px; justify-content: flex-end; margin-top: 20px; }
 button, summary { min-height: 32px; }
-:focus-visible { outline: 2px solid var(--fox-orange-light); outline-offset: 3px; }
+:focus-visible { outline: 3px solid var(--fox-accent-line); outline-offset: 3px; }
 @media (max-width: 740px) { #totals { grid-template-columns: 1fr; } #report { padding: 18px; } .intro h2 { font-size: 25px; } }

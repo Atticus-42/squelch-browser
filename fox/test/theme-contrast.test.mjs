@@ -43,7 +43,7 @@ function contrastRatio(hexA, hexB) {
   return (light + 0.05) / (dark + 0.05);
 }
 
-test("light-mode accent line color meets WCAG 3:1 non-text contrast against #f6f2ef and white", async () => {
+test("light-mode accent line color meets WCAG 3:1 non-text contrast against #cfddd6 and white", async () => {
   const themeCss = await readFile(new URL("theme.css", uiDir), "utf8");
   const darkMatch = themeCss.match(/:root\s*\{([^}]+)\}/u);
   const lightMatch = themeCss.match(/@media\s*\(prefers-color-scheme:\s*light\)\s*\{\s*:root\s*\{([^}]+)\}/u);
@@ -56,11 +56,11 @@ test("light-mode accent line color meets WCAG 3:1 non-text contrast against #f6f
   // Dark mode accent line remains unchanged (#fed504).
   assert.equal(resolveColor("--fox-accent-line", darkVars).toLowerCase(), "#fed504");
 
-  // Light mode accent line reaches >= 3:1 against --fox-surface (#f6f2ef) and --fox-input (#ffffff).
+  // Light mode accent line reaches >= 3:1 against --fox-surface (#cfddd6) and --fox-input (#ffffff).
   const lightLine = resolveColor("--fox-accent-line", lightVars, darkVars);
   const lightSurface = resolveColor("--fox-surface", lightVars, darkVars);
   const lightInput = resolveColor("--fox-input", lightVars, darkVars);
-  assert.equal(lightSurface.toLowerCase(), "#f6f2ef");
+  assert.equal(lightSurface.toLowerCase(), "#cfddd6");
   assert.ok(contrastRatio(lightLine, lightSurface) >= 3, `Expected >= 3:1 contrast for ${lightLine} on ${lightSurface}`);
   assert.ok(contrastRatio(lightLine, lightInput) >= 3, `Expected >= 3:1 contrast for ${lightLine} on ${lightInput}`);
 });

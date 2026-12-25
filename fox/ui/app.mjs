@@ -3,6 +3,10 @@ import { createPeekUi } from "./peek.mjs";
 import { normalizeNavigationUrl, resolveAddressInput } from "../url-policy.mjs";
 import { inlineCompletion } from "../omnibox.mjs";
 import { createBoostsUi } from "./boosts.mjs";
+import { progressKey } from "../film-key.mjs";
+import { drawCover } from "./film-cover.mjs";
+import { formatLeft } from "./film-info.mjs";
+import { filmHeading, filmRows, timeLimit } from "./film-rows.mjs";
 import { cleanRecents, emptyQueryOrder, FOCUS_COMMAND, FOCUS_MINUTES, focusChoiceIndex, GROUP_LIMITS, leadingCommandCount, matchesQuery, rankCommands, rememberCommand, stepFocusChoice } from "./palette-model.mjs";
 
 const fox = window.foxBrowser;
@@ -252,6 +256,19 @@ function setTooltip(element, label, name) {
   element.setAttribute("aria-label", label);
 }
 
+// Some toolbar buttons only show while they are of use. When one goes away with the keyboard on it, the
+// keyboard moves to the button beside it instead of being lost.
+function showToolbarButton(button, show) {
+  if (button.hidden === !show) return;
+  const focused = document.activeElement === button;
+  button.hidden = !show;
+  if (show || !focused) return;
+  const others = [...document.querySelectorAll(".toolbar button")]
+    .filter(other => !other.closest("[hidden]") && !other.disabled && !other.classList.contains("omni-folded"));
+  const next = others.find(other => button.compareDocumentPosition(other) & 4); // 4: comes after it
+  (next ?? others.at(-1) ?? address).focus({ preventScroll: true });
+}
+
 function hostOf(url) {
   try { return new URL(url).hostname.replace(/^www\./u, ""); } catch { return ""; }
 }
@@ -265,6 +282,17 @@ function siteLetter(url, title) {
 }
 
 const SPIN_MS = 800;
+function nowBolt() {
+  const bolt = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  bolt.setAttribute("class", "now");
+  bolt.setAttribute("viewBox", "4 0 24 32");
+  bolt.setAttribute("aria-hidden", "true");
+  const shape = document.createElementNS("http://www.w3.org/2000/svg", "path");
+  shape.setAttribute("d", "M20 1 5 18h9l-4 13 17-19h-9l5-11z");
+  bolt.append(shape);
+  return bolt;
+}
+
 function favicon(tab) {
   if (tab.loading) {
     const spinner = document.createElement("span");
@@ -369,6 +397,7 @@ function tabsSignature(list) {
     list.map(tab => [
       tab.id,
       tab.title ?? "",
+      tab.filmName ?? "",
       tab.url ?? "",
       tab.favicon ?? "",
       Boolean(tab.loading),
@@ -393,6 +422,25 @@ function dropSide(item, event, tab) {
   return alongY ? event.clientY > rect.top + rect.height / 2 : event.clientX > rect.left + rect.width / 2;
 }
 
+// The minutes left of a playing film change once a minute: only their text changes then, not the whole strip.
+function renderTabMinutes(list) {
+  for (const item of tabs.querySelectorAll(".tab")) {
+    const tab = list.find(other => other.id === item.dataset.tabId);
+    const left = Number.isInteger(tab?.minutesLeft) && !state.ui?.hideViewing ? formatLeft(tab.minutesLeft * 60) : "";
+    let note = item.querySelector(".minutes");
+    if ((note?.dataset.left ?? "") === left) continue;
+    item.dataset.name ??= item.getAttribute("aria-label");
+    item.setAttribute("aria-label", left ? `${item.dataset.name}, ${left}` : item.dataset.name);
+    if (!left) { note.remove(); continue; }
+    if (!note) {
+      note = Object.assign(document.createElement("span"), { className: "minutes" });
+      item.querySelector(".title").after(note);
+    }
+    note.dataset.left = note.title = left;
+    note.textContent = tab.minutesLeft ? left.replace(/ left$/u, "") : "<1 min";
+  }
+}
+
 function renderTabs() {
   // Re-rendering mid-drag would drop the element being dragged; catch up when the drag ends.
   if (dragId) {
@@ -403,7 +451,7 @@ function renderTabs() {
   tabsStale = false;
   const list = visibleTabs();
   const signature = tabsSignature(list);
-  if (!wasStale && signature === lastTabsSignature) return;
+  if (!wasStale && signature === lastTabsSignature) return renderTabMinutes(list);
   lastTabsSignature = signature;
   const focusedTab = document.activeElement?.closest(".tab");
   const focusedId = focusedTab?.dataset.tabId;
@@ -427,7 +475,7 @@ function renderTabs() {
     item.tabIndex = tab.id === state.activeTabId ? 0 : -1;
     // The icons and dimming that show these are invisible to a screen reader, so the name says them.
     const states = [tab.pinned && "pinned", tab.sleeping && "sleeping", tab.muted ? "muted" : tab.audible && "playing sound", tab.unresponsive && "not responding"].filter(Boolean).join(", ");
-    item.setAttribute("aria-label", `${tab.title || tab.url || "New tab"}${states ? ` (${states})` : ""}`);
+    item.setAttribute("aria-label", `${tab.filmName || tab.title || tab.url || "New tab"}${states ? ` (${states})` : ""}`);
     item.setAttribute("role", "tab");
     item.setAttribute("aria-selected", String(tab.id === state.activeTabId));
     // With hover previews on, the preview card replaces the plain tooltip.
@@ -437,7 +485,8 @@ function renderTabs() {
     item.addEventListener("mousedown", hidePreview);
     const title = document.createElement("span");
     title.className = "title";
-    title.textContent = tab.title || tab.url || "New tab";
+    // An unfinished film goes by its cleaned name; the tooltip or preview has the page's own title.
+    title.textContent = tab.filmName || tab.title || tab.url || "New tab";
     const close = document.createElement("button");
     close.className = "close";
     close.tabIndex = -1;
@@ -512,6 +561,8 @@ function renderTabs() {
       setTooltip(item, tab.title || tab.url || "Pinned tab");
       item.setAttribute("aria-label", name);
     }
+    // The bolt marks the tab you are on.
+    if (tab.id === state.activeTabId) item.append(nowBolt());
     item.append(favicon(tab), title);
     if (tab.autoRefresh) {
       const refresh = document.createElement("span");
@@ -540,6 +591,7 @@ function renderTabs() {
     item.append(close);
     tabs.append(item);
   });
+  renderTabMinutes(list);
   const rendered = [...tabs.querySelectorAll(".tab")];
   if (!rendered.some(item => item.tabIndex === 0) && rendered[0]) rendered[0].tabIndex = 0;
   if (focusedId) {
@@ -832,12 +884,13 @@ fox.onExtensionsUpdate?.(() => { void refreshExtensionActions(); });
 
 function renderExtensions() {
   const partition = state.extensionPartition;
-  $("#extensions-button").hidden = Boolean(state.privateWindow);
+  // Only once there is an extension (switched off counts too): until then the menu and the command bar have it.
+  showToolbarButton($("#extensions-button"), !state.privateWindow && Boolean(state.extensionsInstalled || state.extensions?.length));
   setTooltip($("#extensions-button"), state.privateWindow ? "Extensions don't run in private windows" : "Extensions");
   $("#extension-add-button").hidden = !state.webStorePage;
   // Fact check sits with the reader button: on pages that look like articles.
   const current = (state.tabs ?? []).find(tab => tab.id === state.activeTabId);
-  $("#factcheck-button").hidden = !state.factCheckReady || !(current?.readable || current?.videoPage) || Boolean(state.privateWindow);
+  showToolbarButton($("#factcheck-button"), Boolean(state.factCheckReady && (current?.readable || current?.videoPage) && !state.privateWindow));
   setTooltip($("#factcheck-button"), current?.videoPage && !current?.readable
     ? "Fact-check this video — checks what's said (from its captions) against other sources"
     : "Fact-check this article — checks its main claims against other sources");
@@ -885,10 +938,14 @@ function renderExtensions() {
 }
 
 $("#factcheck-button").addEventListener("click", () => { void fox.runCommand?.("fact-check"); });
-$("#extensions-button").addEventListener("click", () => {
-  const rect = rectOf($("#extensions-button"));
+// The menu opens under its button, or under the right end of the address bar while the button is hidden.
+function openExtensionsMenu() {
+  const button = $("#extensions-button");
+  let rect = rectOf(button.hidden ? $("#address-form") : button);
+  if (button.hidden) rect = { ...rect, x: Math.max(0, rect.x + rect.width - 240), width: 240 };
   void fox.extensionsMenu?.({ x: rect.x, y: rect.y + rect.height, anchor: rect });
-});
+}
+$("#extensions-button").addEventListener("click", openExtensionsMenu);
 $("#extension-add-button").addEventListener("click", async () => {
   const active = (state.tabs ?? []).find(tab => tab.id === state.activeTabId);
   if (!active?.url) return;
@@ -1560,7 +1617,7 @@ function render(next) {
     : "Squelch menu — history, downloads, bookmarks, zoom, settings", "app-menu");
   $("#split-button").hidden = !state.split;
   setTooltip($("#split-button"), "Exit split view");
-  if (!palette.hidden) renderPalette();
+  if (!palette.hidden) renderPalette({ keepChoice: true });
   nextFrame(reportChrome);
 }
 
@@ -1677,6 +1734,7 @@ function renderFocus() {
     lastFocusSignature = signature;
     const button = $("#focus-button");
     button.classList.toggle("running", active);
+    showToolbarButton(button, active);
     const text = $("#focus-minutes");
     text.hidden = !active;
     text.textContent = left + "m";
@@ -1701,7 +1759,7 @@ function showFocusCompletion(done) {
     toastBox.append(button);
   }
   const dismiss = Object.assign(document.createElement("button"), { type: "button", className: "toast-action", textContent: "Dismiss" });
-  dismiss.addEventListener("click", () => { toastBox.classList.remove("show"); $("#focus-button").focus(); });
+  dismiss.addEventListener("click", () => { toastBox.classList.remove("show"); ($("#focus-button").hidden ? $("#bookmark-toggle") : $("#focus-button")).focus(); });
   toastBox.append(dismiss);
   revealToast("actionable", "show");
   // Keep the actions reachable while a keyboard user is choosing one.
@@ -1741,7 +1799,7 @@ const COMMANDS = [
   ["Fact-check this page", "fact-check", () => fox.runCommand?.("fact-check")],
   ["Add this page to the reading list", "reading-list-add", () => fox.runCommand?.("reading-list-add")],
   ["Reading list", "app-menu", () => fox.runCommand?.("app-menu")],
-  ["Extensions", "extensions", () => $("#extensions-button").click()],
+  ["Extensions", "extensions", () => openExtensionsMenu()],
   ["Manage extensions", "manage-extensions", () => fox.openSettings?.("extensions")],
   ["Search bookmarks", "search-bookmarks", () => {
     closePalette();
@@ -1816,14 +1874,50 @@ function commandRows(query) {
 
 let palettePrompt = null;
 
+// Unfinished films, asked for each time the bar opens and dropped when it closes. The main process sends
+// none to a private window or while viewing details are hidden; both are checked again here because either
+// can change while the bar is open.
+let paletteFilms = [];
+let filmRequest = 0;
+async function loadPaletteFilms() {
+  const request = ++filmRequest;
+  let films = null;
+  try { films = await fox.listFilms?.(); } catch { /* The bar works without them. */ }
+  if (request !== filmRequest || palette.hidden || !Array.isArray(films) || !films.length) return;
+  paletteFilms = films;
+  renderPalette({ keepChoice: true });
+}
+function listedFilms(query) {
+  const hidden = state.ui?.hideViewing || state.ui?.resumeVideos === false || state.privateWindow || state.activeWorkspace === "private";
+  return filmRows({ films: hidden ? [] : paletteFilms, tabs: state.tabs, activeTabId: state.activeTabId, query });
+}
+
+// Hiding viewing details also covers a film's tab, bookmark and archived tab: the bar names only the site,
+// and is searched only by it.
+function barNames() {
+  const films = new Set(state.hiddenFilms ?? []);
+  return item => {
+    if (!films.size || !item.url || !films.has(progressKey(item.url))) return { title: item.title, url: item.url, detail: hostOf(item.url) };
+    const host = hostOf(item.url);
+    return { title: host, url: host, detail: "Viewing details hidden" };
+  };
+}
+
 function buildPaletteItems(query) {
   const items = [];
+  const named = barNames();
   if (palettePrompt) {
     // Held here because choosing an item closes the palette, which clears the prompt.
     const prompt = palettePrompt;
     if (query) items.push({ kind: prompt.kind, label: `${prompt.action} “${query}”`, run: () => prompt.submit(query) });
     return items;
   }
+  const films = listedFilms(query);
+  const filmItems = films.rows.map(film => ({ kind: "Film", group: filmHeading(query), id: film.key, label: film.title, film, run: () => fox.openFilm?.(film.key) }));
+  // "30 min" asks for films (the bar itself suggests typing it), so when one fits, the films lead.
+  // Otherwise they come after everything Enter could already land on, and none is ever the first choice.
+  const filmsLead = timeLimit(query) !== null;
+  if (filmsLead) items.push(...filmItems);
   if (query) items.push({ kind: "Go", label: query, detail: "Search or open address", run: () => fox.navigate(state.activeTabId, query) });
   if (query && state.ui?.peek !== false) {
     const address = resolveAddressInput(query);
@@ -1833,37 +1927,71 @@ function buildPaletteItems(query) {
   const commands = commandRows(query);
   // Nothing typed: the five recent commands lead, then the open tabs. Typed: the commands it names.
   const lead = query ? leadingCommandCount(commands, query) : Math.min(5, commands.length);
-  items.push(...commands.slice(0, lead));
+  items.push(...commands.slice(0, lead).map(item => ({ ...item, group: "Do" })));
+  const isListedFilm = url => films.keys.size > 0 && films.keys.has(progressKey(url));
+  if (!filmsLead) items.push(...filmItems);
   const addSome = (limit, list, fits, toItem) => items.push(...list.filter(fits).slice(0, query ? limit : undefined).map(toItem));
-  addSome(GROUP_LIMITS.tabs, state.tabs ?? [], tab => tab.id !== state.activeTabId && matches(query, tab.title, tab.url),
-    tab => ({ kind: "Tab", label: tab.title || "New tab", detail: hostOf(tab.url), run: () => fox.activateTab(tab.id) }));
-  addSome(GROUP_LIMITS.bookmarks, state.bookmarks ?? [], bookmark => matches(query, bookmark.title, bookmark.url),
-    bookmark => ({ kind: "Bookmark", label: bookmark.title || bookmark.url, detail: hostOf(bookmark.url), run: () => fox.openBookmark(bookmark.url) }));
-  addSome(GROUP_LIMITS.archived, state.archivedTabs ?? [], item => matches(query, item.title, item.url, item.groupName, item.workspaceId, "archived"),
-    item => ({ kind: "Archived", label: item.title || item.url, detail: hostOf(item.url), run: () => window.foxArchive.restore([item.id]) }));
-  items.push(...commands.slice(lead));
+  addSome(GROUP_LIMITS.tabs, state.tabs ?? [], tab => tab.id !== state.activeTabId && matches(query, named(tab).title, named(tab).url) && !isListedFilm(tab.url),
+    tab => ({ kind: "Tab", group: "Open tabs", id: tab.id, label: named(tab).title || "New tab", detail: named(tab).detail, run: () => fox.activateTab(tab.id) }));
+  addSome(GROUP_LIMITS.bookmarks, state.bookmarks ?? [], bookmark => matches(query, named(bookmark).title, named(bookmark).url) && !isListedFilm(bookmark.url),
+    bookmark => ({ kind: "Bookmark", group: "Bookmarks", id: bookmark.url, label: named(bookmark).title || bookmark.url, detail: named(bookmark).detail, run: () => fox.openBookmark(bookmark.url) }));
+  addSome(GROUP_LIMITS.archived, state.archivedTabs ?? [], item => matches(query, named(item).title, named(item).url, item.groupName, item.workspaceId, "archived"),
+    item => ({ kind: "Archived", group: "Archived tabs", id: item.id, label: named(item).title || item.url, detail: named(item).detail, run: () => window.foxArchive.restore([item.id]) }));
+  items.push(...commands.slice(lead).map(item => ({ ...item, group: lead ? "More to do" : "Do" })));
   const current = state.activeWorkspace ?? "default";
   (state.workspaces ?? []).forEach((workspace, index) => {
     if (workspace.id !== current && matches(query, "workspace switch", workspace.name)) {
-      items.push({ kind: "Space", label: `Switch to ${workspace.name}`, keys: index < 9 ? `Ctrl+Alt+${index + 1}` : undefined, run: () => fox.switchWorkspace?.(workspace.id) });
+      items.push({ kind: "Space", group: "Workspaces", label: `Switch to ${workspace.name}`, keys: index < 9 ? `Ctrl+Alt+${index + 1}` : undefined, run: () => fox.switchWorkspace?.(workspace.id) });
     }
   });
-  if (matches(query, "new workspace create space")) items.push({ kind: "Space", label: "New workspace…", keepOpen: true, run: () => promptWorkspace("new") });
-  if (matches(query, "rename workspace")) items.push({ kind: "Space", label: "Rename this workspace…", keepOpen: true, run: () => promptWorkspace("rename") });
+  if (matches(query, "new workspace create space")) items.push({ kind: "Space", group: "Workspaces", label: "New workspace…", keepOpen: true, run: () => promptWorkspace("new") });
+  if (matches(query, "rename workspace")) items.push({ kind: "Space", group: "Workspaces", label: "Rename this workspace…", keepOpen: true, run: () => promptWorkspace("rename") });
   if (state.split) {
-    if (matches(query, "exit split view")) items.push({ kind: "Split", label: "Exit split view", run: () => fox.runCommand?.("exit-split") });
+    if (matches(query, "exit split view")) items.push({ kind: "Split", group: "Split view", label: "Exit split view", run: () => fox.runCommand?.("exit-split") });
   } else {
-    addSome(GROUP_LIMITS.split, visibleTabs(), tab => tab.id !== state.activeTabId && matches(query, "split view", tab.title, tab.url),
-      tab => ({ kind: "Split", label: `Split view with ${tab.title || "New tab"}`, detail: hostOf(tab.url), run: () => fox.splitWith?.(tab.id) }));
+    addSome(GROUP_LIMITS.split, visibleTabs(), tab => tab.id !== state.activeTabId && matches(query, "split view", named(tab).title, named(tab).url),
+      tab => ({ kind: "Split", group: "Split view", id: tab.id, label: `Split view with ${named(tab).title || "New tab"}`, detail: named(tab).detail, run: () => fox.splitWith?.(tab.id) }));
   }
   // Typed lists are held down group by group above, so no command can be cut off the end.
-  return query ? items : items.slice(0, 40);
+  return query ? items : items.slice(0, 40 + films.rows.length);
 }
 
-function renderPalette() {
+// What a row is, whatever its place in the list.
+const itemIdentity = item => item && JSON.stringify([item.kind, item.command ?? item.id ?? item.label]);
+
+function filmRowParts(film) {
+  const cover = document.createElement("span");
+  cover.className = "film-cover";
+  // The episode stands beside the title: on a cover this small it could not be read.
+  cover.append(drawCover(document, { ...film.cover, label: "" }, { width: 64, height: 36 }));
+  const text = document.createElement("span");
+  text.className = "film-text";
+  const label = Object.assign(document.createElement("span"), { className: "label", dir: "auto", textContent: film.title });
+  const name = document.createElement("span");
+  name.className = "film-name";
+  name.append(label);
+  if (film.episode) name.append(" ", Object.assign(document.createElement("span"), { className: "detail", textContent: film.episode }));
+  const bar = document.createElement("span");
+  bar.className = "film-progress";
+  const done = document.createElement("span");
+  done.style.width = `${film.share * 100}%`;
+  bar.append(done);
+  text.append(name, bar);
+  const facts = document.createElement("span");
+  facts.className = "film-facts";
+  facts.append(Object.assign(document.createElement("span"), { className: "film-left", textContent: film.left }),
+    Object.assign(document.createElement("span"), { className: "detail", textContent: film.action }));
+  return [cover, text, facts];
+}
+
+// keepChoice: the list changed by itself (a tab closed, the films arrived), so the chosen row stays the
+// chosen one wherever it now is. If it is gone, the choice goes back to the top, never to a neighbour.
+function renderPalette({ keepChoice = false } = {}) {
+  const chosen = keepChoice ? itemIdentity(paletteItems[selected]) : null;
   paletteItems = buildPaletteItems(paletteInput.value.trim());
+  if (chosen) selected = Math.max(0, paletteItems.findIndex(item => itemIdentity(item) === chosen));
   selected = Math.min(selected, Math.max(0, paletteItems.length - 1));
-  paletteResults.replaceChildren(...paletteItems.map((item, index) => {
+  paletteResults.replaceChildren(...paletteItems.flatMap((item, index) => {
     const row = document.createElement("li");
     row.id = `palette-option-${index}`;
     row.setAttribute("role", "option");
@@ -1881,6 +2009,24 @@ function renderPalette() {
       glyph.append(use);
       kind.append(glyph);
     } else kind.textContent = item.kind;
+    row.addEventListener("mousemove", () => hoverItem(index));
+    row.addEventListener("click", () => choose(index));
+    // Said once per group. Each row still says its kind, so a screen reader needs nothing from the heading.
+    const heading = item.group && item.group !== paletteItems[index - 1]?.group ? document.createElement("li") : null;
+    if (heading) {
+      heading.className = "group-heading";
+      heading.setAttribute("role", "presentation");
+      heading.setAttribute("aria-hidden", "true");
+      heading.textContent = item.group;
+    }
+    const withHeading = heading ? [heading, row] : [row];
+    if (item.film) {
+      row.classList.add("film");
+      row.title = item.film.original;
+      row.setAttribute("aria-label", `Film: ${item.film.original}, ${item.film.left}. ${item.film.action}`);
+      row.append(...filmRowParts(item.film));
+      return withHeading;
+    }
     const label = document.createElement("span");
     label.className = "label";
     label.textContent = item.label;
@@ -1912,28 +2058,35 @@ function renderPalette() {
       keys.textContent = item.keys;
       row.append(keys);
     }
-    row.addEventListener("mousemove", () => {
-      if (selected === index) return;
-      paletteResults.children[selected]?.setAttribute("aria-selected", "false");
-      selected = index;
-      row.setAttribute("aria-selected", "true");
-      paletteInput.setAttribute("aria-activedescendant", row.id);
-      updatePaletteHint();
-    });
-    row.addEventListener("click", () => choose(index));
-    return row;
+    return withHeading;
   }));
   const activeOption = paletteResults.querySelector('[aria-selected="true"]');
   if (activeOption) paletteInput.setAttribute("aria-activedescendant", activeOption.id);
   else paletteInput.removeAttribute("aria-activedescendant");
   activeOption?.scrollIntoView?.({ block: "nearest" });
+  // The heading above the first row belongs to it.
+  if (selected === 0) paletteResults.scrollTop = 0;
+  updatePaletteHint();
+}
+
+function hoverItem(index) {
+  if (selected === index) return;
+  const option = at => paletteResults.querySelector(`#palette-option-${at}`);
+  option(selected)?.setAttribute("aria-selected", "false");
+  selected = index;
+  option(index).setAttribute("aria-selected", "true");
+  paletteInput.setAttribute("aria-activedescendant", option(index).id);
   updatePaletteHint();
 }
 
 function updatePaletteHint() {
-  $("#palette-hint").textContent = paletteItems[selected]?.choices
-    ? "↑↓ to move · ←→ to pick 25, 50 or 90 minutes · Enter to start · Esc to close"
-    : "↑↓ to move · Enter to open · Esc to close";
+  const hint = $("#palette-hint");
+  const film = paletteItems[selected]?.film;
+  hint.dir = film ? "auto" : "ltr";
+  // A chosen film shows its page's full title here: the row may have shortened it.
+  if (film) hint.textContent = film.original;
+  else if (paletteItems[selected]?.choices) hint.textContent = "↑↓ to move · ←→ to pick 25, 50 or 90 minutes · Enter to start · Esc to close";
+  else hint.textContent = `↑↓ to move · Enter to open · Esc to close${paletteItems.some(item => item.film) && !paletteInput.value ? " · Type “30 min” for films that fit" : ""}`;
 }
 
 function promptWorkspace(mode) {
@@ -1953,12 +2106,14 @@ function openPalette({ keepPrompt = false } = {}) {
   }
   hideSuggestions();
   overlay("palette", true);
+  fox.dimCaption?.(true);
   palette.hidden = false;
   paletteInput.setAttribute("aria-expanded", "true");
   paletteInput.value = "";
   selected = 0;
   renderPalette();
   paletteInput.focus();
+  void loadPaletteFilms();
 }
 
 function closePalette() {
@@ -1967,7 +2122,10 @@ function closePalette() {
   paletteInput.setAttribute("aria-expanded", "false");
   paletteInput.removeAttribute("aria-activedescendant");
   palettePrompt = null;
+  paletteFilms = [];
+  filmRequest++;
   overlay("palette", false);
+  fox.dimCaption?.(false);
 }
 
 function choose(index) {
@@ -1987,6 +2145,8 @@ function choose(index) {
 
 paletteInput.addEventListener("input", () => { selected = 0; renderPalette(); });
 paletteInput.addEventListener("keydown", event => {
+  // These keys belong to the input method while it is composing a word.
+  if (event.isComposing || event.keyCode === 229) return;
   if (event.key === "ArrowDown" || event.key === "ArrowUp") {
     event.preventDefault();
     const step = event.key === "ArrowDown" ? 1 : -1;
@@ -2542,6 +2702,7 @@ $("#address-form").addEventListener("submit", event => {
 });
 
 window.addEventListener("keydown", event => {
+  if (event.isComposing || event.keyCode === 229) return;
   const name = [...openOverlays].reverse().find(key => focusSurfaces[key]);
   if (!name) return;
   const dismiss = { palette: closePalette, downloads: closeDownloads, media: closeMedia, sound: closeSound, panels: closePanelPicker, "page-tools": closePageTools }[name];
@@ -2555,6 +2716,11 @@ window.addEventListener("keydown", event => {
   }
 });
 window.addEventListener("resize", () => nextFrame(reportChrome));
+// A shorter window makes the command bar's list shorter: keep the chosen row in it. The list has its new
+// height only after layout, later than the frame that follows "resize".
+if (window.ResizeObserver) new ResizeObserver(() => {
+  if (!palette.hidden) paletteResults.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest" });
+}).observe(paletteResults);
 
 fox.onState(render);
 fox.onFocusAddress(payload => {
@@ -2584,6 +2750,7 @@ fox.onCommand?.(name => {
   else if (name === "login-menu") openLoginMenu();
   else if (name === "add-panel") openPanelPicker();
   else if (name === "app-menu") openAppMenu();
+  else if (name === "extensions") openExtensionsMenu();
 });
 fox.onDownloads?.(list => {
   downloads = Array.isArray(list) ? list : [];

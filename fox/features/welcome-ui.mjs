@@ -1,7 +1,7 @@
 import { BrowserWindow, ipcMain, nativeTheme } from "electron";
 import { join } from "node:path";
 import { ctx } from "../app-context.mjs";
-import { ACCENTS, appearanceOf } from "../appearance.mjs";
+import { ACCENTS, appearanceOf, pageBackground } from "../appearance.mjs";
 import { applyAccentTo, applyAppearance } from "./appearance-ui.mjs";
 import { browserProfiles, importFromBrowser, importBookmarksHtml } from "./bookmarks-manager.mjs";
 import { SEARCH_ENGINES, searchPrefs } from "../search-engines.mjs";
@@ -28,7 +28,7 @@ export function openWelcomeWindow() {
   if (!welcomeWindow || welcomeWindow.isDestroyed()) {
     welcomeWindow = new BrowserWindow({
       width: 920, height: 760, minWidth: 540, minHeight: 520, title: "Welcome to Squelch", icon: ctx.ICON_PATH,
-      backgroundColor: nativeTheme.shouldUseDarkColors ? "#16110e" : "#e9e3de",
+      backgroundColor: pageBackground(nativeTheme.shouldUseDarkColors),
       webPreferences: { preload: join(ctx.here, "preload-ui.cjs"), nodeIntegration: false, contextIsolation: true, sandbox: true }
     });
     welcomeWindow.setMenuBarVisibility(false);

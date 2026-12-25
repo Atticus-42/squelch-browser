@@ -2,7 +2,7 @@
 #archive-main #timeline { padding: 0; }
 .archive-day { margin: 0 0 16px; }
 .archive-day header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 6px; }
-.archive-day h2 { margin: 0; font-size: 14px; color: var(--fox-orange-light); }
+.archive-day h2 { margin: 0; font: 700 17px/1.2 var(--fox-display); color: var(--fox-text); }
 .archive-day .visit { grid-template-columns: 20px minmax(0, 1fr) auto; min-height: 44px; }
 .archive-day .actions { opacity: 1; }
 .archive-day img { width: 18px; height: 18px; object-fit: contain; }
@@ -10,5 +10,5 @@
 .archive-day .page small { display: block; margin: 0; overflow: hidden; text-overflow: ellipsis; color: var(--fox-muted); }
 #status { margin: 4px 6px; color: var(--fox-muted); }
 #empty { margin: 28px 6px; color: var(--fox-muted); }
-button:focus-visible, input:focus-visible { outline: 2px solid var(--fox-orange); outline-offset: 2px; }
+button:focus-visible, input:focus-visible { outline: 3px solid var(--fox-accent-line); outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; } }

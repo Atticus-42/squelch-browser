@@ -36,14 +36,14 @@ function run(t, block, { url, body, config, ipcRenderer = {} }) {
 }
 
 // A film page wired to a real store, with a player whose time moves only when told to.
-function filmPage(t, { savedAt = 4320, duration = 7200 } = {}) {
+function filmPage(t, { savedAt = 4320, duration = 7200, open = null } = {}) {
   const store = createWatchProgress({ filePath: null });
   if (savedAt) store.record({ url: URL_A, title: "Film", position: savedAt, duration });
   const page = run(t, RESUME, {
     url: URL_A, body: "<video></video>", config: { resumeVideos: true, testing: true },
     ipcRenderer: {
       send: (_channel, data) => store.record({ url: URL_A, title: "Film", ...data }),
-      invoke: async () => store.get(URL_A)
+      invoke: async () => { const saved = store.get(URL_A); return saved && open ? { ...saved, open } : saved; }
     }
   });
   const video = page.document.querySelector("video");
@@ -62,7 +62,7 @@ function filmPage(t, { savedAt = 4320, duration = 7200 } = {}) {
     ...page, store, video, fire, root,
     place: () => store.get(URL_A)?.position ?? null,
     button: id => root().querySelector(`#${id}`),
-    async load({ length = duration } = {}) { time = from = 0; state.duration = length; fire("loadedmetadata"); await settle(); },
+    async load({ length = duration, at = 0 } = {}) { time = from = at; state.duration = length; fire("loadedmetadata"); await settle(); },
     play() { state.paused = false; fire("play"); },
     pause() { state.paused = true; fire("pause"); },
     watch(seconds) { for (let i = 0; i < seconds; i++) { time++; page.tick(1000); } },
@@ -109,6 +109,16 @@ test("Start over goes to the beginning and drops the old place", async t => {
   film.watch(50);
   assert.ok(film.place() >= 40 && film.place() <= 50, "and the new viewing is saved from there");
 });
+
+for (const [open, at, kept] of [["over", 0, null], ["resume", 4400, 4320]]) {
+  test(`"${open}" chosen beforehand, when the site has already gone to its own later place`, async t => {
+    const film = filmPage(t, { open });
+    await film.load({ at: 4400 });
+    assert.equal(film.video.currentTime, at);
+    assert.equal(film.place(), kept);
+    assert.equal(film.root(), null);
+  });
+}
 
 test("the person's own seek counts as choosing; a seek by the site does not", async t => {
   const film = filmPage(t);

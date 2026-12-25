@@ -1,10 +1,10 @@
 html, body { margin: 0; background: transparent; overflow: hidden; }
 body { padding: 0; font: 600 13px "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; }
 /* The view is sized to the toast, so the toast sizes to its own content, not to the view. */
-#toast { box-sizing: border-box; display: flex; align-items: center; gap: 10px; width: max-content; max-width: 560px; min-height: 36px; padding: 6px 12px; border-radius: 14px; background: #fed504; color: #1a110b; white-space: nowrap; opacity: 0; transform: translateY(-4px); transition: opacity .15s, transform .15s; }
+#toast { box-sizing: border-box; display: flex; align-items: center; gap: 10px; width: max-content; max-width: 560px; min-height: 36px; padding: 6px 12px; border: 1.5px solid currentColor; border-radius: 2px; background: #1d3b3d; color: #f3f4e9; white-space: nowrap; opacity: 0; transform: translateY(-4px); transition: opacity .15s, transform .15s; }
 #toast.show { opacity: 1; transform: none; }
 #toast > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-#toast button { flex-shrink: 0; height: 24px; padding: 0 10px; border: 0; border-radius: 12px; background: rgba(0, 0, 0, .18); color: inherit; font: inherit; cursor: pointer; }
-#toast button:hover { background: rgba(0, 0, 0, .28); }
-#toast button.focused { outline: 2px solid currentColor; outline-offset: 2px; }
+#toast button { flex-shrink: 0; height: 24px; padding: 0 10px; border: 1px solid currentColor; border-radius: 2px; background: transparent; color: inherit; font: inherit; cursor: pointer; }
+#toast button:hover { background: color-mix(in srgb, currentColor 18%, transparent); }
+#toast button.focused { outline: 3px solid currentColor; outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) { #toast { transition: none; } }

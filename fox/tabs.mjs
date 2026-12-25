@@ -60,6 +60,27 @@ export function createTabManager({ createWebContentsView, attachPageView, onStat
     return contents.navigationHistory?.[method]?.() ?? contents[method]?.() ?? false;
   };
 
+  // Whether the tab shows the new tab page, or nothing at all yet. A file on this computer or a blank
+  // pop-up has no web address either, and must not be replaced.
+  function onNewTabPage(tab) {
+    const contents = liveContents(tab);
+    if (!contents || tab.url || tab.localUrl) return false;
+    const shown = contents.getURL?.() ?? "";
+    return !shown || pageAddress(shown) === pageAddress(newTabPage(tab.workspaceId) ?? "");
+  }
+
+  // A new tab's page is a file of ours. Should it fail to load, the tab would stay blank with nothing to
+  // press, so it is tried once more, unless the person has gone somewhere in the meantime.
+  function openNewTabPage(tab, again = true) {
+    const page = newTabPage(tab.workspaceId);
+    const contents = liveContents(tab);
+    if (!page || !contents) return false;
+    void Promise.resolve(contents.loadURL?.(page)).catch(() => {
+      if (again) setTimeout(() => { if (tabs.get(tab.id) === tab && liveContents(tab) === contents && onNewTabPage(tab) && !contents.isLoading?.()) openNewTabPage(tab, false); }, 300);
+    });
+    return true;
+  }
+
   function state() {
     return {
       activeTabId,
@@ -411,10 +432,7 @@ export function createTabManager({ createWebContentsView, attachPageView, onStat
       tab.viewSourceOf = viewSourceOf;
       void Promise.resolve(contents.loadURL?.(`view-source:${viewSourceOf}`)).catch(() => {});
     } else if (url) navigate(id, url);
-    else {
-      const page = newTabPage(tab.workspaceId);
-      if (page) void Promise.resolve(contents.loadURL?.(page)).catch(() => {});
-    }
+    else openNewTabPage(tab);
     return id;
   }
 
@@ -689,6 +707,28 @@ export function createTabManager({ createWebContentsView, attachPageView, onStat
       return true;
     },
     getState: state,
+    // Loads the new tab page again in a tab that shows it (its process was lost).
+    reopenNewTab(id) {
+      const tab = tabs.get(id);
+      return Boolean(tab && onNewTabPage(tab) && openNewTabPage(tab, false));
+    },
+    // Takes pages out of every tab's Back and Forward, also in sleeping tabs; the page on show stays.
+    forgetHistory(matches) {
+      for (const tab of tabs.values()) {
+        if (tab.sleeping) {
+          const { entries, index } = tab.sleeping;
+          const kept = entries.filter((entry, at) => at === index || !matches(entry.url));
+          tab.sleeping.index = kept.indexOf(entries[index]);
+          tab.sleeping.entries = kept;
+          continue;
+        }
+        const history = liveContents(tab)?.navigationHistory;
+        if (!history?.removeEntryAtIndex) continue;
+        const entries = history.getAllEntries();
+        const shown = history.getActiveIndex();
+        for (let at = entries.length - 1; at >= 0; at--) if (at !== shown && matches(entries[at].url)) history.removeEntryAtIndex(at);
+      }
+    },
     // Session callers sanitize this to URL/title only; sleeping entries can contain page state.
     getSessionHistory(id) {
       const tab = tabs.get(id);

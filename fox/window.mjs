@@ -29,20 +29,22 @@ export function splitWidths(width, ratio = 0.5) {
 // its minimize/maximize/close buttons over the strip's right end (the UI leaves room for them).
 export const CAPTION_HEIGHT = 38;
 
-export function createFoxWindow({ electron, uiPath, uiPreloadPath, iconPath, chrome = { top: 138, left: 0 }, caption = null, onSplitLayout = null }) {
+export function createFoxWindow({ electron, uiPath, uiPreloadPath, iconPath, chrome = { top: 138, left: 0 }, caption = null, dimmedCaption = null, onSplitLayout = null }) {
   const window = new electron.BaseWindow({
     width: 1280,
     height: 820,
     minWidth: 760,
     minHeight: 520,
     title: "Squelch Browser",
-    backgroundColor: "#1a110b",
+    backgroundColor: "#0a1819",
     ...(iconPath ? { icon: iconPath } : {}),
     ...(caption ? { titleBarStyle: "hidden", titleBarOverlay: { ...caption, height: CAPTION_HEIGHT } } : {}),
     autoHideMenuBar: true
   });
   let captionHeight = CAPTION_HEIGHT;
   let captionColors = caption;
+  let dimmedColors = dimmedCaption;
+  let captionDimmed = false;
   window.setMenuBarVisibility(false);
   const uiView = new electron.WebContentsView({
     webPreferences: {
@@ -75,7 +77,7 @@ export function createFoxWindow({ electron, uiPath, uiPreloadPath, iconPath, chr
   // fullscreen), so while one does they go black with grey symbols to blend into the letterbox.
   const FULLSCREEN_CAPTION = { color: "#000000", symbolColor: "#8a8a8a" };
   const applyCaption = () => {
-    if (captionColors) window.setTitleBarOverlay?.({ ...(fullscreenView ? FULLSCREEN_CAPTION : captionColors), height: captionHeight });
+    if (captionColors) window.setTitleBarOverlay?.({ ...(fullscreenView ? FULLSCREEN_CAPTION : captionDimmed && dimmedColors ? dimmedColors : captionColors), height: captionHeight });
   };
   let toastSize = { width: 0, height: 0 };
 
@@ -198,11 +200,19 @@ export function createFoxWindow({ electron, uiPath, uiPreloadPath, iconPath, chr
       [...pageViews, sideView].forEach(round);
       layout();
     },
-    setCaption(colors) {
+    // dimmed: the same buttons under the command bar's scrim. Both come together, so a theme change while
+    // the bar is open stays dimmed and closing the bar restores the new theme's colors.
+    setCaption(colors, dimmed = null) {
       if (!captionColors || !colors) return false;
       captionColors = colors;
+      dimmedColors = dimmed;
       applyCaption();
       return true;
+    },
+    setCaptionDimmed(value) {
+      if (captionDimmed === Boolean(value)) return;
+      captionDimmed = Boolean(value);
+      applyCaption();
     },
     setChrome(next) {
       const nextTop = Number(next?.top);

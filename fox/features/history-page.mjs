@@ -2,10 +2,12 @@
 import { DEFAULT_WORKSPACE } from "../tabs.mjs";
 import { openBookmarkUrl } from "./bookmarks-manager.mjs";
 import { BrowserWindow, ipcMain, nativeTheme, session } from "electron";
+import { pageBackground } from "../appearance.mjs";
 import { join } from "node:path";
 
 import { ctx } from "../app-context.mjs";
 import { forgetBrowsing } from "../forget-browsing.mjs";
+import { refreshStartPages } from "./start-page.mjs";
 import { clearTabArchive } from "./tab-archive-ui.mjs";
 
 export let historyWindow = null;
@@ -14,7 +16,7 @@ export let historyWindow = null;
 export function openHistoryWindow({ clear = false } = {}) {
   if (!historyWindow || historyWindow.isDestroyed()) {
     historyWindow = new BrowserWindow({
-      width: 1000, height: 720, minWidth: 700, minHeight: 460, title: `${ctx.APP_NAME} History`, icon: ctx.ICON_PATH, backgroundColor: nativeTheme.shouldUseDarkColors ? "#16110e" : "#e9e3de",
+      width: 1000, height: 720, minWidth: 700, minHeight: 460, title: `${ctx.APP_NAME} History`, icon: ctx.ICON_PATH, backgroundColor: pageBackground(nativeTheme.shouldUseDarkColors),
       webPreferences: { preload: join(ctx.here, "preload-ui.cjs"), nodeIntegration: false, contextIsolation: true, sandbox: true }
     });
     historyWindow.setMenuBarVisibility(false);
@@ -49,7 +51,7 @@ export async function forgetEverywhere(scope) {
     tabManagers: [...ctx.browserWindows].map(win => win.tabManager).filter(Boolean)
   }, scope);
   void ctx.updateJumpList();
-  ctx.newTabUrl = await ctx.newTabPageUrl();
+  await refreshStartPages({ dropNames: true });
   await ctx.publishBrowserState();
   return removed;
 }

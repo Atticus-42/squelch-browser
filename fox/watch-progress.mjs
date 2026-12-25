@@ -4,6 +4,9 @@
 import { readFileSync } from "node:fs";
 
 import { atomicWriteJsonSync } from "./atomic-write.mjs";
+import { progressKey } from "./film-key.mjs";
+
+export { progressKey };
 
 export const WATCH_MIN_DURATION = 600; // seconds: shorter clips and ads are never remembered
 export const WATCH_MIN_POSITION = 30; // seconds: not worth resuming before this
@@ -16,20 +19,9 @@ export const WATCH_MAX_ENTRIES = 200;
 export const WATCH_EXPIRY_MS = 60 * 24 * 60 * 60 * 1000;
 const WRITE_DELAY_MS = 5000;
 
-const isYouTube = host => /(^|\.)youtube\.com$|^youtu\.be$/u.test(host);
-
 // Where the credits start, as far as we can tell: the last 2 minutes or 5%, whichever begins first.
 export const finishedFrom = duration =>
   duration - Math.min(WATCH_FINISHED_MAX_TAIL, Math.max(WATCH_FINISHED_TAIL, duration * WATCH_FINISHED_SHARE));
-
-// The page address a position is filed under, or null when this page is not remembered.
-export function progressKey(input) {
-  let url;
-  try { url = new URL(String(input)); } catch { return null; }
-  if (!/^https?:$/u.test(url.protocol) || isYouTube(url.hostname)) return null;
-  url.hash = "";
-  return url.href;
-}
 
 function cleanEntry(item) {
   if (!item || typeof item !== "object") return null;

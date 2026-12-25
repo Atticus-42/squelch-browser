@@ -4,6 +4,7 @@ import { deleteFolder, findDuplicates, folderTree, listFolders, mergeBookmarks, 
 import { bookmarksFromProfile, exportBookmarksHtml, findBrowserProfiles, historyFromChromium, parseBookmarksHtml, preferencesFromProfile } from "../browser-import.mjs";
 import { normalizeNavigationUrl } from "../url-policy.mjs";
 import { BrowserWindow, Menu, app, dialog, ipcMain, nativeTheme, session } from "electron";
+import { pageBackground } from "../appearance.mjs";
 import { readFile, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -45,7 +46,7 @@ export function publishBookmarksSoon() {
 export function openBookmarksWindow(focus = null) {
   if (!bookmarksWindow || bookmarksWindow.isDestroyed()) {
     bookmarksWindow = new BrowserWindow({
-      width: 1080, height: 720, minWidth: 760, minHeight: 480, title: `${ctx.APP_NAME} Bookmarks`, icon: ctx.ICON_PATH, backgroundColor: nativeTheme.shouldUseDarkColors ? "#16110e" : "#e9e3de",
+      width: 1080, height: 720, minWidth: 760, minHeight: 480, title: `${ctx.APP_NAME} Bookmarks`, icon: ctx.ICON_PATH, backgroundColor: pageBackground(nativeTheme.shouldUseDarkColors),
       webPreferences: { preload: join(ctx.here, "preload-ui.cjs"), nodeIntegration: false, contextIsolation: true, sandbox: true }
     });
     bookmarksWindow.setMenuBarVisibility(false);

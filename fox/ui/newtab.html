@@ -7,21 +7,12 @@
     <title>New tab</title>
     <link rel="stylesheet" href="theme.css">
     <link rel="stylesheet" href="newtab.css">
+    <!-- blocking="render": the first thing painted is the chosen page, never an empty or a different one. -->
+    <script type="module" src="newtab.mjs" blocking="render"></script>
   </head>
   <body>
-    <main>
-      <img class="logo" src="../assets/squelch.png" alt="">
-      <p id="clock" aria-live="off"></p>
-      <p id="greeting"></p>
-      <form id="search" action="https://duckduckgo.com/" method="get" role="search">
-        <input name="q" type="search" role="combobox" aria-autocomplete="list" aria-controls="suggestions" aria-expanded="false" placeholder="Search the web" aria-label="Search the web" autocomplete="off" spellcheck="false">
-        <ul id="suggestions" role="listbox" aria-label="Recent sites" hidden></ul>
-      </form>
-      <section id="watching" aria-label="Continue watching" hidden>
-        <h2>Continue watching</h2>
-        <ul id="watching-list"></ul>
-      </section>
-    </main>
-    <script type="module" src="newtab.mjs"></script>
+    <main id="stage"></main>
+    <footer id="dock" aria-label="Start page options"></footer>
+    <p id="status" class="sr" role="status"></p>
   </body>
 </html>

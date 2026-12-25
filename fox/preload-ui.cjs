@@ -43,6 +43,10 @@ contextBridge.exposeInMainWorld("foxBrowser", Object.freeze({
   runCommand: name => ipcRenderer.invoke("fox:run-command", name),
   setChrome: chrome => ipcRenderer.invoke("fox:set-chrome", chrome),
   setOverlay: (open, { refocusPage = true, keepFocus = false } = {}) => ipcRenderer.invoke("fox:set-overlay", { open: open === true, refocusPage: refocusPage !== false, keepFocus: keepFocus === true }),
+  dimCaption: dimmed => ipcRenderer.send("fox:caption-dimmed", dimmed === true),
+  // Unfinished films for the command bar; opening one switches to its tab when it is already open.
+  listFilms: () => ipcRenderer.invoke("fox:films:list"),
+  openFilm: url => ipcRenderer.invoke("fox:films:open", url),
   onCommand: listener => subscribe("fox:command", listener),
   silenceTabs: () => ipcRenderer.invoke("fox:silence:run"),
   undoSilence: token => ipcRenderer.invoke("fox:silence:undo", token),
@@ -221,6 +225,7 @@ contextBridge.exposeInMainWorld("foxSettings", Object.freeze({
   translationLanguages: () => ipcRenderer.invoke("fox:translate:languages"),
   setTranslation: changes => ipcRenderer.invoke("fox:settings:translation", changes),
   setSearch: changes => ipcRenderer.invoke("fox:settings:search", changes),
+  setStartPage: template => ipcRenderer.invoke("fox:settings:start-page", { template }),
   setAppearance: (name, value) => ipcRenderer.invoke("fox:settings:appearance", { name, value }),
   setSecureDns: (mode, custom) => ipcRenderer.invoke("fox:settings:secure-dns", { mode, custom }),
   removeHttpException: host => ipcRenderer.invoke("fox:settings:remove-http-exception", { host }),

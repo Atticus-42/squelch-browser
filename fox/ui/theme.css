@@ -1,29 +1,39 @@
-/* Squelch design tokens. Dark is the default; Squelch follows Windows (or your choice in Settings), and
-   every Squelch window shares these through prefers-color-scheme. The accent can be changed in
-   Settings, which overrides --fox-orange / --fox-orange-light / --fox-rust. */
+/* Squelch design tokens ("Clean Cut": flat cut paper, deep petrol in the dark, sea-grey in the light).
+   Dark is the default; Squelch follows Windows (or your choice in Settings), and every Squelch window
+   shares these through prefers-color-scheme. The accent can be changed in Settings, which overrides
+   --fox-orange / --fox-orange-light / --fox-rust / --fox-on-accent (the names are older than the look).
+     --fox-orange        the accent as a fill: the main action, progress and the current choice only
+     --fox-accent-edge   the ink around that fill, so yellow never sits bare on a light background
+     --fox-orange-light  the accent as text or an icon
+     --fox-accent-line   the accent as a thin line, such as a focus ring
+     --fox-border        a quiet rule between things
+     --fox-control-line  the edge of something you can type in or press (3:1 against its surroundings)
+   fox/test/contrast.test.mjs holds the pairs that must stay readable. */
 :root {
   color-scheme: dark;
-  --fox-bg: #16110e;
-  --fox-chrome: #110d0b;
-  --fox-panel: #211a16;
-  --fox-surface: #1d1714;
-  --fox-surface-hover: #2e241e;
-  --fox-input: #0f0b09;
-  --fox-border: #342923;
-  --fox-text: #f5ece5;
-  --fox-muted: #bfae9f;
-  --fox-faint: #a49182;
+  --fox-bg: #112729;
+  --fox-chrome: #0a1819;
+  --fox-panel: #1d3b3d;
+  --fox-surface: #183335;
+  --fox-surface-hover: #28494b;
+  --fox-input: #0d2022;
+  --fox-border: #34585a;
+  --fox-control-line: #7f9f9a;
+  --fox-text: #f3f4e9;
+  --fox-muted: #b4c8c2;
+  --fox-faint: #a4bbb5;
   --fox-orange: #fed504;
   --fox-orange-light: #ffe45c;
   --fox-accent-line: var(--fox-orange);
-  --fox-rust: #d4b100;
-  --fox-on-accent: #14110a;
-  --fox-bar: color-mix(in srgb, var(--fox-orange) 9%, var(--fox-surface));
-  --fox-scrim: rgba(8, 5, 3, .6);
-  --fox-shadow: 0 18px 48px rgba(0, 0, 0, .5);
-  --fox-danger: #f87171;
-  --fox-ok: #4ade80;
-  --fox-warn: #fbbf24;
+  --fox-rust: #ffe45c;
+  --fox-on-accent: #071011;
+  --fox-accent-edge: #071011;
+  --fox-bar: var(--fox-panel);
+  --fox-scrim: rgba(5, 13, 14, .62);
+  --fox-shadow: none;
+  --fox-danger: #ff9a90;
+  --fox-ok: #6fdc93;
+  --fox-warn: #ffc04d;
   --sidebar-width: 240px;
   --tab-h: 30px;
   --toolbar-h: 40px;
@@ -33,8 +43,9 @@
   --fox-space-2: 8px;
   --fox-space-3: 12px;
   --fox-space-4: 16px;
-  --fox-radius-control: 7px;
-  --fox-radius-panel: 12px;
+  --fox-radius-control: 2px;
+  --fox-radius-panel: 3px;
+  --fox-display: Candara, "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
   --fox-motion-fast: 120ms;
   --fox-ease: cubic-bezier(.2, .8, .2, 1);
   font: 13px "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
@@ -43,34 +54,111 @@
 @media (prefers-color-scheme: light) {
   :root {
     color-scheme: light;
-    --fox-bg: #e9e3de;
-    --fox-chrome: #e4ddd7;
-    --fox-panel: #fbf9f7;
-    --fox-surface: #f6f2ef;
-    --fox-surface-hover: #e9e1db;
+    --fox-bg: #dde8e2;
+    --fox-chrome: #b9ccc4;
+    --fox-panel: #f5f9f5;
+    --fox-surface: #cfddd6;
+    --fox-surface-hover: #b4c8bf;
     --fox-input: #ffffff;
-    --fox-border: #d6cbc2;
-    --fox-text: #21160f;
-    --fox-muted: #5e4a3c;
-    --fox-faint: #6c5b4e;
-    --fox-orange: #f2c500;
-    --fox-orange-light: #7a6200;
+    --fox-border: #8fa9a0;
+    --fox-control-line: #4f6f6a;
+    --fox-text: #0b1d1f;
+    --fox-muted: #2f4a48;
+    --fox-faint: #355150;
+    --fox-orange: #fed504;
+    --fox-orange-light: #0d4a50;
     --fox-accent-line: var(--fox-orange-light);
-    --fox-rust: #dcb400;
-    --fox-on-accent: #14110a;
-    --fox-scrim: rgba(45, 28, 16, .32);
-    --fox-shadow: 0 18px 48px rgba(70, 40, 20, .18);
-    --fox-danger: #c62828;
-    --fox-ok: #1b8a3a;
-    --fox-warn: #a86400;
+    --fox-rust: #e8c100;
+    --fox-on-accent: #071011;
+    --fox-accent-edge: #0b1d1f;
+    --fox-scrim: rgba(30, 56, 54, .45);
+    --fox-danger: #8f1b1b;
+    --fox-ok: #0f4f22;
+    --fox-warn: #5e3b00;
   }
 }
 
 /* Shared keyboard and platform preferences apply to every browser surface. */
 :focus-visible {
-  outline: 2px solid var(--fox-orange-light) !important;
+  outline: 3px solid var(--fox-accent-line) !important;
   outline-offset: 2px;
 }
+/* A heading that a page moves focus to is only being announced; nothing there can be pressed. */
+:is(h1, h2, h3)[tabindex="-1"]:focus-visible { outline: none !important; }
+
+/* The main action and the current choice: a piece of accent paper with an ink edge, cut a little
+   unevenly. The two shapes sit behind the text, so the focus ring around the element stays whole. */
+:is(button, a).primary, .segmented button[aria-pressed="true"], .chips button.on,
+#translate-primary, #login-primary, #permission-allow, #extension-add-button,
+#palette-results li[aria-selected="true"], #suggestions li[aria-selected="true"] {
+  --cut-fill: var(--fox-orange);
+  position: relative;
+  isolation: isolate;
+  border-color: transparent !important;
+  background: none !important;
+  color: var(--fox-on-accent) !important;
+  forced-color-adjust: none;
+}
+:is(button, a).primary::before, .segmented button[aria-pressed="true"]::before, .chips button.on::before,
+#translate-primary::before, #login-primary::before, #permission-allow::before, #extension-add-button::before,
+#palette-results li[aria-selected="true"]::before, #suggestions li[aria-selected="true"]::before,
+:is(button, a).primary::after, .segmented button[aria-pressed="true"]::after, .chips button.on::after,
+#translate-primary::after, #login-primary::after, #permission-allow::after, #extension-add-button::after,
+#palette-results li[aria-selected="true"]::after, #suggestions li[aria-selected="true"]::after {
+  content: "";
+  position: absolute;
+  z-index: -2;
+  inset: -1px;
+  background: var(--fox-accent-edge);
+  clip-path: polygon(0 1px, 100% 0, calc(100% - 4px) 100%, 3px calc(100% - 1px));
+}
+:is(button, a).primary::after, .segmented button[aria-pressed="true"]::after, .chips button.on::after,
+#translate-primary::after, #login-primary::after, #permission-allow::after, #extension-add-button::after,
+#palette-results li[aria-selected="true"]::after, #suggestions li[aria-selected="true"]::after {
+  z-index: -1;
+  inset: .5px 1px;
+  background: var(--cut-fill);
+}
+:is(button, a).primary:hover:not(:disabled), #translate-primary:hover:not(:disabled), #login-primary:hover:not(:disabled),
+#permission-allow:hover:not(:disabled), #extension-add-button:hover:not(:disabled) { --cut-fill: var(--fox-rust); }
+
+::placeholder { color: var(--fox-faint); opacity: 1; }
+/* Candara's own figures hang below the line; these stand on it. */
+:root :is(h1, h2, h3) { font-variant-numeric: lining-nums; }
+
+/* The panther is black, so in the dark and in high contrast it sits on a scrap of light paper
+   instead of vanishing. */
+@media (prefers-color-scheme: dark), (forced-colors: active) {
+  img[src$="squelch.png"] { forced-color-adjust: none; box-sizing: border-box; padding: 3px; background: #cfddd6; clip-path: polygon(0 3%, 97% 0, 100% 96%, 4% 100%); }
+}
+
+/* Checkboxes and radio buttons are drawn here: Windows' own have no edge once they are filled with
+   yellow, which disappears on light paper. */
+input:is([type="checkbox"], [type="radio"]) {
+  appearance: none;
+  flex: none;
+  display: inline-grid;
+  place-content: center;
+  width: 16px;
+  height: 16px;
+  border: 1.5px solid var(--fox-control-line);
+  border-radius: 1px;
+  background: var(--fox-input);
+  vertical-align: -3px;
+  forced-color-adjust: none;
+}
+input[type="radio"] { border-radius: 50%; }
+input:is([type="checkbox"], [type="radio"])::before { content: ""; width: 10px; height: 10px; background: var(--fox-on-accent); visibility: hidden; }
+input[type="checkbox"]::before { clip-path: polygon(0 52%, 17% 34%, 38% 56%, 82% 8%, 100% 24%, 40% 92%); }
+input[type="radio"]::before { width: 6px; height: 6px; border-radius: 50%; }
+input:is([type="checkbox"], [type="radio"]):is(:checked, :indeterminate) { border-color: var(--fox-accent-edge); background: var(--fox-orange); }
+input:is([type="checkbox"], [type="radio"]):checked::before, input[type="checkbox"]:indeterminate::before { visibility: visible; }
+input[type="checkbox"]:indeterminate::before { clip-path: inset(40% 0); }
+input[type="radio"]:indeterminate { border-color: var(--fox-control-line); background: var(--fox-input); }
+input:is([type="checkbox"], [type="radio"]):disabled { opacity: .55; }
+progress { appearance: none; border: 1px solid var(--fox-control-line); background: var(--fox-input); }
+progress::-webkit-progress-bar { background: var(--fox-input); }
+progress::-webkit-progress-value { box-sizing: border-box; border-right: 2px solid var(--fox-accent-edge); background: var(--fox-orange); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: .01ms !important;
@@ -93,16 +181,25 @@
     --fox-surface-hover: ButtonFace;
     --fox-input: Field;
     --fox-border: ButtonText;
+    --fox-control-line: ButtonText;
     --fox-text: CanvasText;
     --fox-muted: CanvasText;
     --fox-faint: CanvasText;
     --fox-orange: Highlight;
     --fox-orange-light: Highlight;
     --fox-accent-line: Highlight;
+    --fox-rust: Highlight;
     --fox-on-accent: HighlightText;
+    --fox-accent-edge: ButtonText;
+    --fox-danger: CanvasText;
+    --fox-ok: CanvasText;
+    --fox-warn: CanvasText;
   }
   :focus-visible { outline-color: Highlight !important; }
   button, input, select, textarea { border-color: ButtonText !important; }
   button:disabled { color: GrayText !important; opacity: 1 !important; }
   [aria-selected="true"] { outline: 1px solid Highlight; outline-offset: -1px; }
+  #filters button.selected { outline: 3px solid Highlight; outline-offset: -2px; }
+  /* Letters standing in for a site's icon: Windows would paint a box over the letter. */
+  .favicon, .letter { forced-color-adjust: none; }
 }

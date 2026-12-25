@@ -6,11 +6,12 @@ A free Windows browser, built on Electron, that blocks ads and trackers, transla
 
 ## Install
 
-1. Extract the ZIP.
-2. Run `Install Squelch Browser.cmd` in the extracted folder. No administrator rights are needed.
-3. Uninstall from Windows Settings > Apps.
+1. Download `Squelch-Browser-Setup` and run it. No administrator rights are needed.
+2. Uninstall from Windows Settings > Apps.
 
-The program isn't code-signed, so Windows may show an "unknown publisher" warning. This edition doesn't update itself and doesn't play DRM-protected streams.
+Prefer a ZIP? Extract it and run `Install Squelch Browser.cmd` in the extracted folder.
+
+The program isn't code-signed, so Windows may show an "unknown publisher" warning. New versions install by themselves when you close Squelch, after a check against the project's signing key. DRM-protected streams don't play.
 
 ## Build from source
 

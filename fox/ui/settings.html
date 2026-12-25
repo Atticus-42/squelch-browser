@@ -36,7 +36,9 @@
           </span></div>
         <div class="setting-row"><span class="text"><strong>Show bookmarks bar</strong><small><kbd>Ctrl+Shift+B</kbd> switches between Always and Only on new tabs.</small></span>
           <select id="bookmarks-bar-mode" aria-label="Show bookmarks bar"><option value="always">Always</option><option value="newtab">Only on new tabs</option><option value="never">Never</option></select></div>
-        <label class="toggle"><input id="pref-rounded-frame" type="checkbox"> Rounded page frame<small>Pages float in a soft frame, like Arc and Zen.</small></label>
+        <div class="setting-row" id="start-page-row" hidden><span class="text"><strong>Start page</strong><small>What a new tab opens with. The start page itself has the same choice at the bottom.</small></span>
+          <select id="start-page" aria-label="Start page"><option value="tonight">Tonight</option><option value="bed">Before bed</option><option value="desk">Desk</option><option value="quiet">Quiet</option></select></div>
+        <label class="toggle"><input id="pref-rounded-frame" type="checkbox"> Rounded page frame<small>Pages float in a soft frame.</small></label>
       </section>
       <section id="websites" data-search="Built-in tools Search Dark mode">
         <h2>Websites</h2>
@@ -83,6 +85,7 @@
         <h2>Privacy</h2>
         <p>Squelch keeps a local browsing history on this device to suggest recent sites as you type. It is never uploaded.</p>
         <div class="row"><span id="history-size"></span><button id="clear-history" type="button">Clear browsing history</button></div>
+        <label class="toggle"><input id="pref-hide-viewing" type="checkbox"> Hide viewing details<small>No film titles, covers or times on new tabs or in the command bar, for when someone else can see the screen. Nothing is deleted.</small></label>
         <h3>Secure connections</h3>
         <label class="toggle"><input id="pref-https-only" type="checkbox"> Always use secure connections (HTTPS)<small>Warns before opening a site that doesn't support it.</small></label>
         <p class="hint-line">Addresses on your own computer or home network (routers, 192.168.x.x, localhost) are left as they are.</p>

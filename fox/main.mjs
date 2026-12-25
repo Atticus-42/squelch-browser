@@ -20,7 +20,7 @@ import { DatabaseSync } from "node:sqlite";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-import { ACCENTS, accentCss, appearanceOf, captionColors, validAppearance, windowBackground } from "./appearance.mjs";
+import { ACCENTS, accentCss, appearanceOf, captionColors, dimmedCaptionColors, pageBackground, validAppearance, windowBackground } from "./appearance.mjs";
 import {
   barEntries, bookmarkQuery, deleteFolder, findDuplicates, folderTree, listFolders, mergeBookmarks, moveBookmarks, removeBookmarks, renameFolder, reorderBookmark, searchBookmarks, toggleBookmark, updateBookmark
 } from "./bookmarks.mjs";
@@ -54,7 +54,11 @@ import { createPermissionManager, PERMISSION_LABELS } from "./permissions.mjs";
 import { createBrowserShortcutHandler, PAGE_FIRST_COMMANDS, SHORTCUTS } from "./keyboard-shortcuts.mjs";
 import { createSessionStore, sessionFromState } from "./session-store.mjs";
 import { createRecentlyClosed, pickReopen, shouldRememberClosedWindow } from "./recently-closed.mjs";
-import { createWatchProgress } from "./watch-progress.mjs";
+import { startPageOf } from "./start-page.mjs";
+import { createHiddenFilms } from "./hidden-films.mjs";
+import { createFilmMinutes } from "./film-minutes.mjs";
+import { filmTimes, filmTitle } from "./ui/film-info.mjs";
+import { createWatchProgress, progressKey } from "./watch-progress.mjs";
 import {
   cleanUrl, DEFAULT_SPONSOR_CATEGORIES, HIDE_SHORTS_CSS, isYouTube, pickSegments, REJECT_COOKIES_SCRIPT,
   SPONSOR_CATEGORIES, YOUTUBE_QUALITIES, sponsorLookupUrl, sponsorSkipScript, validYouTubeQuality, youtubePlayerScript, youtubeVideoId
@@ -91,13 +95,15 @@ import { canTryDownload, isVideoPageUrl, isVideoSite } from "./ytdlp.mjs";
 import { planVideoDownload } from "./video-button.mjs";
 import { cleanRedditFilters, isRedditHost, isYouTubeHost, oldRedditUrl, frameConfig, pageToolsConfig } from "./page-tools.mjs";
 import { cleanSpeed, dislikeUrl, parseDislikeResponse, setChannelSpeed, validChannel, validVideoId, youtubeToolsConfig, YOUTUBE_TOOL_PREFS } from "./youtube-tools.mjs";
-import { extensionActiveTabChanged, extensionMenuItems, extensionPartitionFor, extensionTabCreated, isWebStoreDetailPage, registerExtensions, startExtensions, toolbarExtensions } from "./features/extensions-ui.mjs";
+import { extensionActiveTabChanged, extensionMenuItems, extensionPartitionFor, extensionsInstalled, extensionTabCreated, isWebStoreDetailPage, registerExtensions, startExtensions, toolbarExtensions } from "./features/extensions-ui.mjs";
 import { activePanel, addPanel, closePanelsFor, lastPanel, panelContentsIds, panelFavicons, panelWidth, panelsOf, registerPanels, showPanel, swapPanelWindow } from "./features/panels.mjs";
 import { groupTabMenuItems, promptGroupName, registerTabGroups } from "./features/tab-groups-ui.mjs";
 import { applySiteMute, pausedByFox, registerSound, releaseVisitedTabs, soundTabs, toggleMute, toggleSiteMute } from "./features/sound.mjs";
 // Film mode (F): the video fills the whole window.
 import { filmEscape, filmEscapeFromUi, filmState, filmTabsChanged, registerFilmMode, toggleFilmMode, wireFilmTab } from "./features/film-mode.mjs";
 import { createEscapeTap } from "./silence.mjs";
+import { registerCommandFilms, withBarChoice } from "./features/command-films.mjs";
+import { refreshStartPages, registerStartPage, startPageData, withOpenChoice } from "./features/start-page.mjs";
 import { applyAccentTo, applyAppearance, paintWindows, registerAppearance, setAppearance, showAppMenu } from "./features/appearance-ui.mjs";
 
 import { focusState, startFocusService, registerFocus, interceptFocus, isFocusNavigation, quietFocusNotifications, focusCommand, refreshFocusPreferences } from "./features/focus-ui.mjs";
@@ -144,6 +150,11 @@ let settingsStore;
 let sessionStore;
 let recentlyClosed = null;
 let watchProgress = null; // where long videos were left (watch-progress.mjs)
+// The minutes left on the tab of a playing film (film-minutes.mjs).
+const filmMinutes = createFilmMinutes({
+  push: () => { void publishBrowserState({ tabsOnly: true }); },
+  hidden: () => cachedPageToolsSettings.prefs.hideViewing === true
+});
 let historyStore;
 let newTabUrl = null;
 let downloadManager;
@@ -162,6 +173,7 @@ let suggestionService = null;
 // Page translation state: the page's language per webContents, what the toolbar shows per tab.
 let translationService = null;
 const mediaLog = createMediaLog();
+const hiddenFilms = createHiddenFilms();
 let filterListStore;
 let contentBlocker = null;
 let cookieListStore;
@@ -185,6 +197,7 @@ const UI_PREFS = Object.freeze({
   redditOldRedirect: false, redditHidePromoted: true, redditNeverEnding: true, redditKeyboard: true, redditExpandos: true, redditUserTags: true, redditCommentNav: true,
   waybackOffer: true, imageSearch: true, pageQr: true, jsonViewer: true, autoRefreshMenu: true, autoPip: true, tabPreviews: true, searchSuggestions: true, jumpListFrequent: true, jumpListClosed: true,
   filmMode: true,
+  hideViewing: false, // no film titles, covers or places on the start page and in the command bar
   ...YOUTUBE_TOOL_PREFS
 });
 // Fingerprint protection's per-session secret: sites get new random-looking values each launch.
@@ -996,6 +1009,7 @@ async function createBrowserWindow({ isPrivate = false, position = null } = {}) 
     uiPreloadPath: join(here, "preload-ui.cjs"),
     iconPath: ICON_PATH,
     caption: captionColors({ dark: nativeTheme.shouldUseDarkColors, isPrivate }),
+    dimmedCaption: dimmedCaptionColors({ dark: nativeTheme.shouldUseDarkColors, isPrivate }),
     onSplitLayout: bounds => {
       const winSplit = win === currentWindow ? split : win.split;
       if (winSplit && bounds) winSplit.ratio = bounds.ratio;
@@ -1019,7 +1033,11 @@ async function createBrowserWindow({ isPrivate = false, position = null } = {}) 
   const settings = await settingsStore.load();
   win.fox.setFramed?.(uiPrefs(settings).roundedFrame);
   win.fox.window.setBackgroundColor?.(windowBackground({ dark: nativeTheme.shouldUseDarkColors, isPrivate }));
-  win.fox.uiView.webContents.on("did-finish-load", () => { void applyAccentTo(win.fox.uiView.webContents); });
+  win.fox.uiView.webContents.on("did-finish-load", () => {
+    void applyAccentTo(win.fox.uiView.webContents);
+    // A browser UI loaded again after a crash starts without its command bar.
+    win.fox.setCaptionDimmed(false);
+  });
   // A crashed browser UI would leave a blank window with live tabs behind it: load it again and
   // send it the current state. Give up after repeated crashes so a broken UI can't loop forever.
   const uiCrashes = [];
@@ -1039,7 +1057,8 @@ async function createBrowserWindow({ isPrivate = false, position = null } = {}) 
     createWebContentsView: options => new WebContentsView(options),
     newTabPage: newTabPageFor,
     localAddress: localFileAddress,
-    ownPage: isOwnPage,
+    // Either new tab page stands for no address, also the one no longer chosen (reached with Back).
+    ownPage: url => isOwnPage(url) && !isNewTabPage(url),
     partitionFor,
     defaultZoom: () => defaultZoom,
     restoreSnapshot: (contents, snapshot) => {
@@ -1498,7 +1517,7 @@ function showQrWindow(url) {
   if (qrWindow && !qrWindow.isDestroyed()) qrWindow.close();
   qrWindow = new BrowserWindow({
     width: 380, height: 540, minWidth: 320, minHeight: 440, parent: fox?.window, title: `${APP_NAME} QR code`, icon: ICON_PATH, autoHideMenuBar: true,
-    minimizable: false, backgroundColor: nativeTheme.shouldUseDarkColors ? "#16110e" : "#e9e3de",
+    minimizable: false, backgroundColor: pageBackground(nativeTheme.shouldUseDarkColors),
     webPreferences: { preload: join(here, "preload-site.cjs"), nodeIntegration: false, contextIsolation: true, sandbox: true }
   });
   qrWindow.setMenuBarVisibility(false);
@@ -1516,7 +1535,7 @@ const ARCHIVE_BAR = (target, label) => `(() => {
   host.id = "fox-archive-offer";
   host.style.cssText = "all: initial; position: fixed; top: 0; left: 0; right: 0; z-index: 2147483647;";
   const root = host.attachShadow({ mode: "open" });
-  root.innerHTML = '<style>.bar { display: flex; gap: 12px; align-items: center; padding: 8px 14px; background: #fff4e5; color: #3b2a14; border-bottom: 1px solid #f0b36b; font: 14px system-ui, sans-serif; box-shadow: 0 2px 8px rgba(0,0,0,.18); } .bar span { flex: 1; } a.go, button { font: inherit; padding: 4px 12px; border-radius: 6px; border: 1px solid #c4531a; color: #fff; background: #c4531a; text-decoration: none; cursor: pointer; } button { color: #3b2a14; background: transparent; border-color: #c9a672; } @media (prefers-color-scheme: dark) { .bar { background: #2d2216; color: #f3e6d3; border-color: #7a5628; } button { color: #f3e6d3; } }</style><div class="bar" role="region" aria-label="Archived copy"><span></span><a class="go"></a><button type="button">Dismiss</button></div>';
+  root.innerHTML = '<style>.bar { display: flex; gap: 12px; align-items: center; padding: 8px 14px; background: #f5f9f5; color: #0b1d1f; border-bottom: 1px solid #4f6f6a; font: 14px system-ui, sans-serif; } .bar span { flex: 1; } a.go, button { font: inherit; padding: 4px 12px; border-radius: 2px; border: 1px solid #0b1d1f; color: #071011; background: #fed504; text-decoration: none; cursor: pointer; } button { color: inherit; background: transparent; border-color: #4f6f6a; } @media (prefers-color-scheme: dark) { .bar { background: #1d3b3d; color: #f3f4e9; border-color: #7f9f9a; } button { border-color: #7f9f9a; } }</style><div class="bar" role="region" aria-label="Archived copy"><span></span><a class="go"></a><button type="button">Dismiss</button></div>';
   root.querySelector("span").textContent = "This page wasn't found (error " + ${label} + ").";
   const link = root.querySelector("a.go");
   link.href = ${JSON.stringify(target)};
@@ -1705,7 +1724,7 @@ async function saveDownloadSettings(changes) {
 function openDownloadsWindow(batch = null) {
   if (!downloadsWindow || downloadsWindow.isDestroyed()) {
     downloadsWindow = new BrowserWindow({
-      width: 1080, height: 720, minWidth: 820, minHeight: 480, title: `${APP_NAME} Downloads`, icon: ICON_PATH, backgroundColor: nativeTheme.shouldUseDarkColors ? "#16110e" : "#e9e3de",
+      width: 1080, height: 720, minWidth: 820, minHeight: 480, title: `${APP_NAME} Downloads`, icon: ICON_PATH, backgroundColor: pageBackground(nativeTheme.shouldUseDarkColors),
       webPreferences: { preload: join(here, "preload-ui.cjs"), nodeIntegration: false, contextIsolation: true, sandbox: true }
     });
     downloadsWindow.setMenuBarVisibility(false);
@@ -2005,6 +2024,12 @@ function focusAddressBar(win = currentWindow) {
 // somewhere else, or a few seconds after it has loaded, focus the page takes by itself goes back to
 // the address bar. `skipFirstNavigation`: the page's own first load (a new tab) doesn't count.
 const NEW_TAB_PAGE = () => pathToFileURL(join(here, "ui", "newtab.html")).href;
+// Squelch's own start page. An edition that brings another page (NEW_TAB_PAGE) opens that one until this
+// one is chosen in Settings; elsewhere the two are the same.
+const START_PAGE = () => pathToFileURL(join(here, "ui", "newtab.html")).href;
+const ownNewTabPage = () => (NEW_TAB_PAGE() === START_PAGE() ? null : NEW_TAB_PAGE());
+const currentNewTabPage = () => (startPageOf(settingsStore.get()).squelch ? START_PAGE() : NEW_TAB_PAGE());
+const isNewTabPage = url => typeof url === "string" && [NEW_TAB_PAGE(), START_PAGE()].includes(url.replace(/#.*$/su, ""));
 function holdAddressFocus(win, id, contents, { skipFirstNavigation = false } = {}) {
   let guarding = true;
   const active = () => !contents.isDestroyed() && win.tabManager.getState().activeTabId === id;
@@ -2034,7 +2059,7 @@ function holdAddressFocus(win, id, contents, { skipFirstNavigation = false } = {
   const navigated = (event, legacyUrl, isInPlace, isMainFrame) => {
     if ((event?.isMainFrame ?? isMainFrame) === false || (event?.isSameDocument ?? isInPlace) === true) return;
     const url = event?.url ?? legacyUrl;
-    if (skipFirstNavigation && typeof url === "string" && url.startsWith(NEW_TAB_PAGE())) return;
+    if (skipFirstNavigation && isNewTabPage(url)) return;
     release();
   };
   const loaded = () => { bounce(); setTimeout(release, 3000); };
@@ -2313,12 +2338,14 @@ function watchingRow() {
 let newTabPageCache = { key: null, url: null };
 async function newTabPageUrl() {
   // Continue watching: up to 6 long videos left unfinished, unless switched off (Settings > Films and video).
-  const watching = cachedPageToolsSettings.prefs.continueWatching === false ? [] : watchingRow();
-  const key = `${historyStore?.revision?.() ?? "none"}|${searchSettings.engine.url}|${watchProgress?.revision() ?? 0}|${watching.length ? "w" : "-"}`;
-  if (historyStore?.revision && newTabPageCache.key === key) return newTabPageCache.url;
   const recent = historyStore?.recent(60) ?? [];
+  const data = startPageData({ recent, films: watchingRow(), continueWatching: cachedPageToolsSettings.prefs.continueWatching !== false });
+  const { recent: _sites, ...rest } = data;
+  const key = `${historyStore?.revision?.() ?? "none"}|${searchSettings.engine.url}|${JSON.stringify(rest)}`;
+  if (historyStore?.revision && newTabPageCache.key === key) return newTabPageCache.url;
   const url = pathToFileURL(join(here, "ui", "newtab.html"));
-  url.hash = encodeURIComponent(JSON.stringify({ recent, watching, search: searchSettings.engine.url }));
+  url.href = currentNewTabPage();
+  url.hash = encodeURIComponent(JSON.stringify({ ...data, search: searchSettings.engine.url }));
   newTabPageCache = { key, url: url.href };
   return url.href;
 }
@@ -2327,8 +2354,8 @@ async function newTabPageUrl() {
 // page gets its recent sites through its address, which a private tab must not see.
 function newTabPageFor(workspaceId) {
   if (workspaceId !== PRIVATE_WORKSPACE) return newTabUrl;
-  const url = new URL(NEW_TAB_PAGE());
-  url.hash = encodeURIComponent(JSON.stringify({ recent: [], watching: [], search: searchSettings.engine.url }));
+  const url = new URL(currentNewTabPage());
+  url.hash = encodeURIComponent(JSON.stringify({ recent: [], watching: [], search: searchSettings.engine.url, private: true }));
   return url.href;
 }
 
@@ -2338,7 +2365,7 @@ function openSettingsWindow(section = null) {
       width: 980, height: 850, minWidth: 760, minHeight: 600,
       title: `${APP_NAME} Settings`,
       icon: ICON_PATH,
-      backgroundColor: nativeTheme.shouldUseDarkColors ? "#16110e" : "#e9e3de",
+      backgroundColor: pageBackground(nativeTheme.shouldUseDarkColors),
       webPreferences: { preload: join(here, "preload-ui.cjs"), nodeIntegration: false, contextIsolation: true, sandbox: true }
     });
     settingsWindow.setMenuBarVisibility(false);
@@ -2411,6 +2438,8 @@ async function settingsState(settings = null) {
       popupAllowlist: settings.popupAllowlist ?? []
     },
     ui: uiPrefs(settings),
+    // Which start page opens in a new tab. ownPage: this edition brings one more to choose from.
+    startPage: { ...startPageOf(settings), ownPage: ownNewTabPage() !== null },
     credentials: await (async () => {
       const list = await credentialStore.list();
       const byId = await credentialHealth();
@@ -2429,6 +2458,17 @@ async function settingsState(settings = null) {
       packs: await translationService?.packs().catch(() => []) ?? []
     },
   };
+}
+
+function tabMinutesLeft(win, tab) {
+  const contents = win.tabManager.getTabViews().find(item => item.id === tab.id)?.view?.webContents;
+  return contents && !contents.isDestroyed() ? filmMinutes.minutesFor(contents.id, progressKey(tab.url)) : null;
+}
+
+// "Nine Floors Down" for a tab on an unfinished film, where the page says "Watch Nine Floors Down Full Movie".
+function tabFilmName(tab) {
+  if (!tab.url || !tab.title || tab.workspaceId === PRIVATE_WORKSPACE || cachedPageToolsSettings.prefs.hideViewing) return null;
+  return watchProgress?.get(tab.url) ? filmTitle({ title: tab.title, url: tab.url }).title || null : null;
 }
 
 async function browserState(win = currentWindow, saved = null) {
@@ -2465,6 +2505,8 @@ async function browserState(win = currentWindow, saved = null) {
         videoPage: isVideoPageUrl(tab.url),
         canDownloadVideo: canTryDownload(tab.url),
         film: filmState(view2),
+        minutesLeft: tabMinutesLeft(win, tab),
+        filmName: tabFilmName(tab),
         blocking: Boolean(site) && Boolean(contentBlocker) && uiPrefs(saved).contentBlocking && !(saved.blockerAllowlist ?? []).includes(site),
         blockingSite: site,
         bookmarked: (saved.bookmarks ?? []).some(item => item.url === tab.url),
@@ -2480,6 +2522,8 @@ async function browserState(win = currentWindow, saved = null) {
       };
     })),
     bookmarks: saved.bookmarks ?? [],
+    // While viewing details are hidden, the command bar shows only the site for these addresses.
+    hiddenFilms: hiddenFilms(uiPrefs(saved).hideViewing, () => watchProgress?.recent(Infinity) ?? []),
     archivedTabs: win.isPrivate ? [] : archivedTabs(),
     bookmarkBar: barEntries(saved.bookmarks ?? []),
     sound: soundTabs(),
@@ -2490,6 +2534,7 @@ async function browserState(win = currentWindow, saved = null) {
     factCheckReady: factCheckReady(),
     codingTools: codingToolsState(),
     extensions: win.isPrivate ? [] : toolbarExtensions(),
+    extensionsInstalled: extensionsInstalled(),
     extensionPartition: win.isPrivate ? null : extensionPartitionFor(state.activeWorkspace ?? win.tabManager.getActiveWorkspace()),
     webStorePage: !win.isPrivate && isWebStoreDetailPage(state.tabs.find(tab => tab.id === state.activeTabId)?.url ?? ""),
     windowCount: browserWindows.size,
@@ -2707,20 +2752,24 @@ function registerIpc() {
   ipcMain.on("fox:watch:save", (event, data) => {
     const url = fromWatchPage(event);
     if (!url) return;
+    if (typeof data?.playing === "boolean") filmMinutes.report(event.sender.id, progressKey(url), data.playing ? filmTimes(data).left : null);
     const result = watchProgress.record({ url, title: event.sender.getTitle(), position: Number(data?.position), duration: Number(data?.duration), settled: data?.settled === true, startOver: data?.startOver === true });
     // A new tab opened next must already list this place.
     if (result !== "ignored" && result !== "kept") void newTabPageUrl().then(next => { newTabUrl = next; });
   });
-  ipcMain.handle("fox:watch:position", event => {
+  ipcMain.handle("fox:watch:position", (event, duration) => {
     const url = fromWatchPage(event);
     const saved = url ? watchProgress.get(url) : null;
-    return saved ? { position: saved.position, duration: saved.duration } : null;
+    if (!saved) return null;
+    // The same tolerance as in the page: a long video beside the film must not use up the choice.
+    const fits = !(Number(duration) > 0) || Math.abs(saved.duration - Number(duration)) <= 30;
+    return withOpenChoice(withBarChoice({ position: saved.position, duration: saved.duration }, url, fits), url, fits);
   });
   // The x on a Continue watching card; only Squelch's new tab page may ask.
   ipcMain.handle("fox:watch:remove", async (event, url) => {
-    if (!isFromPage(event, NEW_TAB_PAGE()) || !watchProgress || typeof url !== "string" || url.length > 4096) return false;
+    if (!(isFromPage(event, NEW_TAB_PAGE()) || isFromPage(event, START_PAGE())) || !watchProgress || typeof url !== "string" || url.length > 4096) return false;
     // Already gone counts as done: the page drops the card either way.
-    if (watchProgress.remove(url)) newTabUrl = await newTabPageUrl();
+    if (watchProgress.remove(url)) await refreshStartPages({ dropNames: true, asker: event.sender });
     return true;
   });
   ipcMain.on("fox:page-tools:history", (event, direction) => {
@@ -2791,6 +2840,10 @@ function registerIpc() {
     else if (currentWindow?.peek?.state()) currentWindow.peek.focus();
     else tabManager.getActiveView()?.webContents.focus?.();
     return true;
+  });
+  // The command bar dims the window; Windows' own buttons are drawn above it and have to be told.
+  ipcMain.on("fox:caption-dimmed", (event, dimmed) => {
+    if (fromUi(event)) fox.setCaptionDimmed(dimmed === true);
   });
   // Toasts: the browser UI sends what to show; the toast view sends its size, clicks and hovers.
   ipcMain.on("fox:toast:show", (event, snapshot) => {
@@ -3112,6 +3165,8 @@ function registerIpc() {
     return { redditFilters };
   });
   registerAppearance();
+  registerStartPage();
+  registerCommandFilms();
   registerWelcome();
   registerDefaultBrowser();
   registerTranslation();
@@ -3248,11 +3303,18 @@ function wireTabEvents(view, win) {
   view.webContents.on("did-fail-load", (_event, code, _description, url, isMainFrame) => {
     if (isMainFrame && !IGNORED_CODES.has(code) && /^https?:/u.test(url) && !isOpeningPdf(view.webContents, url) && !isFocusNavigation(view.webContents, url)) showErrorPage(view.webContents, code, url);
   });
+  let newTabLostAt = -Infinity;
   view.webContents.on("render-process-gone", (_event, details) => {
     unresponsiveContents.delete(contentsId);
     const id = tabManager.getTabIdForWebContents(view.webContents);
     const url = tabManager.getState().tabs.find(tab => tab.id === id)?.url;
-    if (details.reason !== "clean-exit" && details.reason !== "killed" && url) showErrorPage(view.webContents, 1, url);
+    if (details.reason === "clean-exit" || details.reason === "killed") return;
+    if (url) showErrorPage(view.webContents, 1, url);
+    // A new tab has no address to show an error for. Its page comes back by itself, but not over and over.
+    else if (id && Date.now() - newTabLostAt > 10_000) {
+      newTabLostAt = Date.now();
+      setImmediate(() => { if (!view.webContents.isDestroyed()) tabManager.reopenNewTab(id); });
+    }
   });
   view.webContents.on("unresponsive", () => {
     unresponsiveContents.add(contentsId);
@@ -3350,6 +3412,9 @@ Object.defineProperties(ctx, {
   fox: { get: () => fox, set: value => { fox = value; }, configurable: true },
   here: { get: () => here, configurable: true },
   historyStore: { get: () => historyStore, set: value => { historyStore = value; }, configurable: true },
+  startPageUrl: { get: () => START_PAGE, configurable: true },
+  ownNewTabPage: { get: () => ownNewTabPage, configurable: true },
+  newTabPageFor: { get: () => newTabPageFor, configurable: true },
   newTabPageUrl: { get: () => newTabPageUrl, configurable: true },
   newTabUrl: { get: () => newTabUrl, set: value => { newTabUrl = value; }, configurable: true },
   openSettingsWindow: { get: () => openSettingsWindow, configurable: true },

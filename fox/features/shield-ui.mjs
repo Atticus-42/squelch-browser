@@ -1,4 +1,5 @@
 import { BrowserWindow, ipcMain, nativeTheme } from "electron";
+import { pageBackground } from "../appearance.mjs";
 import { join } from "node:path";
 import { ctx } from "../app-context.mjs";
 import { createShieldStore } from "../shield-store.mjs";
@@ -31,7 +32,7 @@ export function openShieldWindow() {
   if (!reportWindow || reportWindow.isDestroyed()) {
     reportWindow = new BrowserWindow({
       width: 1000, height: 780, minWidth: 600, minHeight: 460, title: "Squelch Privacy report", icon: ctx.ICON_PATH,
-      backgroundColor: nativeTheme.shouldUseDarkColors ? "#16110e" : "#e9e3de",
+      backgroundColor: pageBackground(nativeTheme.shouldUseDarkColors),
       webPreferences: { preload: join(ctx.here, "preload-ui.cjs"), nodeIntegration: false, contextIsolation: true, sandbox: true }
     });
     reportWindow.setMenuBarVisibility(false);

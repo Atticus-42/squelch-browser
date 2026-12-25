@@ -1,7 +1,7 @@
-#focus-sites { display: block; box-sizing: border-box; width: 100%; resize: vertical; min-height: 120px; margin: 12px 0; padding: 12px; border: 1px solid var(--fox-border); border-radius: 8px; background: var(--fox-input); color: var(--fox-text); font: inherit; }
+#focus-sites { display: block; box-sizing: border-box; width: 100%; resize: vertical; min-height: 120px; margin: 12px 0; padding: 12px; border: 1px solid var(--fox-control-line); border-radius: var(--fox-radius-control); background: var(--fox-input); color: var(--fox-text); font: inherit; }
 #focus-sites-help { color: var(--fox-muted); }
 #focus label[for] { font-weight: 600; }
-#focus button { min-height: 36px; padding: 0 12px; margin-right: 8px; border: 1px solid var(--fox-border); border-radius: 8px; background: var(--fox-surface); color: var(--fox-text); }
+#focus button { min-height: 36px; padding: 0 12px; margin-right: 8px; border: 1px solid var(--fox-control-line); border-radius: var(--fox-radius-control); background: var(--fox-surface); color: var(--fox-text); }
 #focus button:hover { background: var(--fox-surface-hover); }
-#focus :is(button, input, textarea):focus-visible { outline: 2px solid var(--fox-orange-light); outline-offset: 3px; }
+#focus :is(button, input, textarea):focus-visible { outline: 3px solid var(--fox-accent-line); outline-offset: 3px; }
 #focus-totals { font-variant-numeric: tabular-nums; }
