@@ -890,6 +890,7 @@ document.querySelector("#update-check").addEventListener("click", async () => {
 });
 document.querySelector("#update-restart").addEventListener("click", () => { void window.foxSettings.restartToUpdate?.(); });
 document.querySelector("#update-download")?.addEventListener("click", () => { void window.foxSettings.downloadUpdate?.(); });
+document.querySelector("#report-problem").addEventListener("click", () => { void window.foxSettings.reportProblem?.(); });
 
 /* Extensions */
 function renderExtensionList(list) {

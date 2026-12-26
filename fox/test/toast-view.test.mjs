@@ -165,3 +165,21 @@ test("the window draws the toast view on top, at the page's top-right, and remov
   result.attachToastView(null);
   assert.equal(children.includes(toast), false);
 });
+
+test("closing a window that shows a toast is quiet: nothing is asked of the closed window", () => {
+  let destroyed = false;
+  const alive = () => { if (destroyed) throw new TypeError("Object has been destroyed"); };
+  const window = {
+    setMenuBarVisibility() {}, on() {}, isDestroyed: () => destroyed,
+    getContentBounds() { alive(); return { width: 1000, height: 700 }; },
+    get contentView() { alive(); return { addChildView() {}, removeChildView() {} }; }
+  };
+  class BaseWindow { constructor() { return window; } }
+  class WebContentsView { constructor() { this.webContents = { loadFile() {} }; } setBounds() {} }
+  const foxWindow = createFoxWindow({ electron: { BaseWindow, WebContentsView }, uiPath: "ui/index.html", uiPreloadPath: "p.cjs", chrome: { top: 92, left: 0 } });
+  const toast = createToastController({ createView: () => ({ setBounds() {}, webContents: { loadFile: async () => {}, isDestroyed: () => destroyed } }), foxWindow, htmlPath: "t.html", preloadPath: "p.cjs", onEvent() {}, setTimer: () => 1, clearTimer() {} });
+  assert.equal(toast.show({ parts: [{ text: "Squelch 9.0.0 is ready" }] }), true);
+  destroyed = true;
+  assert.doesNotThrow(() => toast.close());
+  assert.doesNotThrow(() => toast.hide());
+});

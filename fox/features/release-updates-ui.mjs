@@ -13,6 +13,7 @@ import { join } from "node:path";
 
 import { ctx } from "../app-context.mjs";
 import { RELEASE_MODES, createJsonFileStore, releaseModeOf } from "../release-check.mjs";
+import { createReleaseFetch } from "../release-fetch.mjs";
 import { autoInstallSupported, createQuitPlan, createReleaseUpdates, testOverrides } from "../release-update.mjs";
 import { UPDATE_PUBLIC_KEY } from "../update-key.mjs";
 
@@ -86,7 +87,8 @@ export async function startUpdates() {
   mode = releaseModeOf(await ctx.settingsStore.load());
   updates = createReleaseUpdates({
     currentVersion: app.getVersion(),
-    fetchImpl: (url, options) => net.fetch(url, options),
+    // Not net.fetch: it hides where an answer came from (see release-fetch.mjs).
+    fetchImpl: createReleaseFetch(options => net.request(options)),
     getMode: () => mode,
     // Only a Squelch set up by the installer can run the installer over itself.
     supported: autoInstallSupported({ packaged: app.isPackaged, execPath: process.execPath }),

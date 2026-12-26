@@ -3,6 +3,9 @@
 
 // The longest any page waits for the saved lists. Past this it opens anyway.
 export const HOLD_LIMIT_MS = 3000;
+// A download that failed is tried again after these waits; otherwise due lists are looked for a few times a day.
+export const RETRY_WAITS_MS = [60_000, 5 * 60_000, 30 * 60_000];
+export const CHECK_EVERY_MS = 6 * 60 * 60_000;
 
 //   stores: { name: filter-list store } (createFilterListStore in content-blocker.mjs)
 //   wanted(): { name: boolean }, which of them the protections that are on need (async)
@@ -36,7 +39,13 @@ export function createBlockerLoader({ stores, wanted, onLoaded, onSettled = () =
     });
   }
 
-  return {
+  // Is a list that the protections need missing or old?
+  async function due() {
+    const needed = await wanted();
+    return (await Promise.all(names.map(name => needed[name] && stores[name].needsUpdate()))).some(Boolean);
+  }
+
+  const loader = {
     // Resolves when the saved lists are in use and any due downloads have finished. Runs one at a time.
     load({ update = false } = {}) {
       cached ??= each(use).then(() => { released = true; });
@@ -53,6 +62,16 @@ export function createBlockerLoader({ stores, wanted, onLoaded, onSettled = () =
         void cached.then(() => { clearTimeout(timer); resolve(); });
       }).then(() => { released = true; });
       return held;
+    },
+    // Call once after the first load: keeps the lists fresh for as long as Squelch runs.
+    async keepFresh({ setTimer = setTimeout, attempt = 0 } = {}) {
+      const missing = await due().catch(() => false);
+      const wait = missing ? RETRY_WAITS_MS[attempt] ?? CHECK_EVERY_MS : CHECK_EVERY_MS;
+      setTimer(async () => {
+        await loader.load().catch(() => {});
+        await loader.keepFresh({ setTimer, attempt: missing ? attempt + 1 : 0 });
+      }, wait).unref?.();
     }
   };
+  return loader;
 }

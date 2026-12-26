@@ -11,7 +11,9 @@ A free Windows browser, built on Electron, that blocks ads and trackers, transla
 
 Prefer a ZIP? Extract it and run `Install Squelch Browser.cmd` in the extracted folder.
 
-The program isn't code-signed, so Windows may show an "unknown publisher" warning. New versions install by themselves when you close Squelch, after a check against the project's signing key. DRM-protected streams don't play.
+The program isn't code-signed, so Windows may show an "unknown publisher" warning. New versions install by themselves when you close Squelch, after a check against the project's signing key. Versions 0.4.0 to 0.5.1 can't update themselves: download the current one and run it once. DRM-protected streams don't play.
+
+Squelch sends no usage data. [What it connects to](https://atticus-42.github.io/squelch-browser/#connections) and [privacy](https://atticus-42.github.io/squelch-browser/#privacy). To report a problem, open an [issue](https://github.com/Atticus-42/squelch-browser/issues).
 
 ## Build from source
 

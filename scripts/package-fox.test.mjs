@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { packageFox } from './package-fox.mjs';
@@ -87,7 +87,7 @@ const values = { FOX_BUILD_COMMIT: 'c'.repeat(40), FOX_BUILD_REPO: 'C:/fixture/s
 const previous = Object.fromEntries(Object.keys(values).map(key => [key, process.env[key]]));
 t.after(() => { for (const [key, value] of Object.entries(previous)) { if (value === undefined) delete process.env[key]; else process.env[key] = value; } });
 Object.assign(process.env, values);
-await packageFox({ projectRoot, validate: async () => {}, packager: async () => {
+await packageFox({ projectRoot, validate: async () => {}, starterLists: async () => ({ missing: [] }), packager: async () => {
 await mkdir(path.join(output, 'resources', 'app', 'fox'), { recursive: true });
 return [output];
 } });
@@ -119,4 +119,22 @@ test("VMP signing that hangs is stopped and reported, not waited on", async () =
   const result = signForWidevine("C:/out", () => { throw Object.assign(new Error("spawnSync python ETIMEDOUT"), { code: "ETIMEDOUT" }); });
   assert.equal(result.signed, false);
   assert.match(result.reason, /too long/);
+});
+
+test('puts a starter copy of every ad list into the package, and says so when one is missing', async (t) => {
+  const { addStarterLists } = await import('./package-fox.mjs');
+  const { ANNOYANCE_LISTS, COOKIE_LISTS, FILTER_LISTS } = await import('../fox/content-blocker.mjs');
+  const projectRoot = await createProject(t);
+  const output = path.join(projectRoot, 'dist', 'Squelch Browser-win32-x64');
+  const text = '[Adblock Plus 2.0]\n||ads.example^\n';
+  const all = [...FILTER_LISTS, ...COOKIE_LISTS, ...ANNOYANCE_LISTS].map((list) => list.name);
+  assert.deepEqual(await addStarterLists(output, { fetchImpl: async () => ({ ok: true, text: async () => text }) }), { added: [], missing: [] }, 'nothing to do before packaging produced the folder');
+  await mkdir(path.join(output, 'resources', 'app', 'fox'), { recursive: true });
+  const good = await addStarterLists(output, { fetchImpl: async () => ({ ok: true, text: async () => text }) });
+  assert.deepEqual(good, { added: all, missing: [] });
+  assert.equal(await readFile(path.join(output, 'resources', 'app', 'fox', 'filter-lists', 'easylist.txt'), 'utf8'), text);
+  await rm(path.join(output, 'resources', 'app', 'fox', 'filter-lists'), { recursive: true });
+  const part = await addStarterLists(output, { required: false, fetchImpl: async (url) => { if (url.includes('easyprivacy')) throw new Error('offline'); return { ok: true, text: async () => text }; } });
+  assert.deepEqual(part.missing, ['easyprivacy']);
+  await assert.rejects(addStarterLists(output, { required: true, fetchImpl: async () => { throw new Error('offline'); } }), /without these ad lists/u, 'a release never ships without them');
 });

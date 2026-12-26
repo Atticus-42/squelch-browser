@@ -4,6 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { packager } from '@electron/packager';
 import { createFoxPackageOptions } from './fox-package-config.mjs';
+import { ANNOYANCE_LISTS, COOKIE_LISTS, FILTER_LISTS, createFilterListStore } from '../fox/content-blocker.mjs';
 import { availableElectronVersions, stableVersions } from '../fox/electron-updates.mjs';
 import { validateFoxPackage } from './fox-package-validation.mjs';
 
@@ -16,6 +17,22 @@ export async function copyInstaller(projectRoot, outputPath) {
   const files = (await readdir(source)).filter((file) => !/\.iss$/iu.test(file));
   for (const file of files) await cp(path.join(source, file), path.join(outputPath, file));
   return files;
+}
+
+// Packs today's ad lists with Squelch (fox/content-blocker.mjs reads them until it has downloaded its own).
+// Without a connection a package for yourself is still good: it just starts without the missing lists. A
+// release (SQUELCH_REQUIRE_LISTS=1 in release.yml) stops instead.
+export async function addStarterLists(outputPath, { fetchImpl = fetch, required = process.env.SQUELCH_REQUIRE_LISTS === '1' } = {}) {
+  const foxFolder = path.join(outputPath, 'resources', 'app', 'fox');
+  if (!await stat(foxFolder).then((info) => info.isDirectory(), () => false)) return { added: [], missing: [] };
+  const directory = path.join(foxFolder, 'filter-lists');
+  const lists = [...FILTER_LISTS, ...COOKIE_LISTS, ...ANNOYANCE_LISTS];
+  await createFilterListStore({ directory, lists, fetchImpl }).update({ force: true });
+  const saved = new Set(await readdir(directory));
+  const has = (list) => saved.has(`${list.name}.txt`);
+  const missing = lists.filter((list) => !has(list)).map((list) => list.name);
+  if (required && missing.length) throw new Error(`Packed without these ad lists: ${missing.join(', ')}`);
+  return { added: lists.filter(has).map((list) => list.name), missing };
 }
 
 // Which commit this build came from and where its git checkout lives, so the installed Squelch can
@@ -55,6 +72,7 @@ export async function packageFox({
   drm = process.env.FOX_DRM === '1',
   signVmp = process.env.FOX_VMP_SIGN === '1',
   sign = signForWidevine,
+  starterLists = addStarterLists,
 }) {
   const resolvedRoot = path.resolve(projectRoot);
   const electronManifestPath = path.join(resolvedRoot, 'node_modules', 'electron', 'package.json');
@@ -77,6 +95,8 @@ export async function packageFox({
   }
 
   await copyInstaller(resolvedRoot, actualOutput);
+  const { missing } = await starterLists(actualOutput);
+  if (missing.length) process.stdout.write(`Packed without these ad lists (no connection?): ${missing.join(', ')}\n`);
   await validate(actualOutput);
   if (drm && !signVmp) {
     process.stdout.write('Widevine edition built without the Netflix (VMP) signature; add --sign to sign it.\n');

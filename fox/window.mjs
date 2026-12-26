@@ -71,6 +71,8 @@ export function createFoxWindow({ electron, uiPath, uiPreloadPath, iconPath, chr
   let peekView = null;
   let onPeekLayout = null;
   let toastView = null;
+  // A closed window took its views along. Asking it anything more throws, and that would stop Squelch from quitting.
+  const closed = () => window.isDestroyed?.() === true;
   // A page in its own fullscreen (a video's fullscreen button) covers the whole window.
   let fullscreenView = null;
   // The window's caption buttons stay drawn over a page that fills the window (film mode is not OS
@@ -173,6 +175,7 @@ export function createFoxWindow({ electron, uiPath, uiPreloadPath, iconPath, chr
       return true;
     },
     attachPeekView(view, onLayout = null) {
+      if (closed()) { peekView = null; onPeekLayout = null; return; }
       if (peekView && peekView !== view) window.contentView.removeChildView(peekView);
       peekView = view ?? null;
       onPeekLayout = onLayout;
@@ -182,6 +185,7 @@ export function createFoxWindow({ electron, uiPath, uiPreloadPath, iconPath, chr
     },
     // Shows a web panel (or none) of the given width at the right, beside the page.
     attachSideView(view, width = 420) {
+      if (closed()) { sideView = null; return; }
       if (sideView && sideView !== view) window.contentView.removeChildView(sideView);
       sideView = view ?? null;
       round(sideView);
@@ -247,6 +251,7 @@ export function createFoxWindow({ electron, uiPath, uiPreloadPath, iconPath, chr
     // The toast view (or none), drawn at the page's top-right corner just below the toolbar.
     attachToastView(view) {
       if (toastView === (view ?? null)) return;
+      if (closed()) { toastView = null; return; }
       if (toastView) window.contentView.removeChildView(toastView);
       toastView = view ?? null;
       toastSize = { width: 0, height: 0 };

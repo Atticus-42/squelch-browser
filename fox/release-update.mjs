@@ -154,8 +154,9 @@ export const localOriginOf = base => {
 async function request(fetchImpl, url, timeoutMs, allowedOrigins = []) {
   let response;
   try {
-    response = await fetchImpl(url, requestOptions(timeoutMs));
+    response = await fetchImpl(url, { ...requestOptions(timeoutMs), mayFollow: to => answerFromAllowedHost(to, allowedOrigins) });
   } catch (error) {
+    if (error?.code === "redirect") fail("redirect", "The update download was sent somewhere other than GitHub.");
     fail("network", error?.name === "TimeoutError" || error?.name === "AbortError" ? "GitHub didn't answer in time." : "Couldn't reach GitHub.");
   }
   if (!response.ok) fail("network", `GitHub answered with status ${response.status}.`);

@@ -288,9 +288,17 @@ export function createBlocker({ hosts = new Set(), exceptions = new Set(), hostT
   };
 }
 
-// Downloads and caches the filter lists; builds a blocker from whatever is cached.
-export function createFilterListStore({ directory, fetchImpl = fetch, now = Date.now, lists = FILTER_LISTS }) {
+// Downloads and caches the filter lists; builds a blocker from whatever is cached. Each list
+// comes from its newest copy: the downloaded one, or the starter one packed with Squelch (`bundled`), which
+// protects a new PC from its first page.
+export function createFilterListStore({ directory, bundled = null, fetchImpl = fetch, now = Date.now, lists = FILTER_LISTS }) {
   const file = name => join(directory, `${name}.txt`);
+
+  const read = async name => {
+    const copies = await Promise.all([file(name), ...(bundled ? [join(bundled, `${name}.txt`)] : [])]
+      .map(async path => ({ path, at: await stat(path).then(info => info.mtimeMs, () => -1) })));
+    return readFile(copies.reduce((newest, copy) => (copy.at > newest.at ? copy : newest)).path, "utf8");
+  };
 
   // Freshness is per list, so one list that keeps failing is retried alone.
   async function staleLists() {
@@ -321,7 +329,7 @@ export function createFilterListStore({ directory, fetchImpl = fetch, now = Date
       let found = 0;
       for (const list of lists) {
         try {
-          const parsed = parseFilterList(await readFile(file(list.name), "utf8"));
+          const parsed = parseFilterList(await read(list.name));
           for (const host of parsed.hosts) {
             addRule(combined.hosts, combined.hostTypes, host, parsed.hostTypes.get(host) ?? ALL_TYPES);
             if (TRACKER_LISTS.has(list.name)) combined.trackerHosts.add(host);

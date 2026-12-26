@@ -140,3 +140,70 @@ test("styles meant for the previous page are not added to the next one", async (
   await tick();
   assert.deepEqual(inserted, ["https://b.example/"]);
 });
+
+test("a new PC starts with the lists that came with Squelch, and still fetches fresh ones", async t => {
+  const bundled = await mkdtemp(join(tmpdir(), "fox-starter-"));
+  t.after(() => rm(bundled, { recursive: true, force: true }));
+  for (const { name } of LISTS) await writeFile(join(bundled, `${name}.txt`), list(`starter-${name}.example`));
+  const { directory } = await cachedStore(t, {});
+  let online = false;
+  const store = createFilterListStore({ directory, bundled, lists: LISTS, fetchImpl: async url => { if (!online) throw new Error("offline"); return { ok: true, text: async () => list(url.includes("one") ? "new-one.example" : "new-two.example") }; } });
+  const first = await store.load();
+  assert.equal(blocks(first, "starter-one.example") && blocks(first, "starter-two.example"), true);
+  assert.equal(await store.needsUpdate(), true, "the starter copies never count as fresh");
+  assert.equal(await store.update(), false);
+  assert.equal(blocks(await store.load(), "starter-one.example"), true, "still protected while offline");
+  online = true;
+  assert.equal(await store.update(), true);
+  const fresh = await store.load();
+  assert.equal(blocks(fresh, "new-one.example"), true);
+  assert.equal(blocks(fresh, "starter-one.example"), false, "the downloaded copy replaces the starter one");
+});
+
+test("lists that could not be downloaded are tried again after 1, 5 and 30 minutes, then with the regular check", async t => {
+  let online = false;
+  let asked = 0;
+  const { store } = await cachedStore(t, { fetchImpl: async () => { asked++; if (!online) throw new Error("offline"); return { ok: true, text: async () => list("new.example") }; } });
+  const loader = createBlockerLoader({ stores: { filters: store }, wanted: async () => ({ filters: true }), onLoaded() {} });
+  const waits = [];
+  let fire = null;
+  const setTimer = (run, ms) => { waits.push(ms / 60_000); fire = run; return {}; };
+  await loader.load();
+  await loader.keepFresh({ setTimer });
+  for (let i = 0; i < 4; i++) await fire();
+  assert.deepEqual(waits, [1, 5, 30, 360, 360]);
+  online = true;
+  asked = 0;
+  await fire();
+  assert.equal(asked, 2);
+  assert.equal(await store.needsUpdate(), false);
+  await fire();
+  assert.equal(asked, 2, "fresh lists are left alone");
+  assert.deepEqual(waits.slice(5), [360, 360]);
+});
+
+test("nothing is fetched again for protection that is switched off", async t => {
+  const { store } = await cachedStore(t, { fetchImpl: async () => { throw new Error("asked"); } });
+  const loader = createBlockerLoader({ stores: { filters: store }, wanted: async () => ({ filters: false }), onLoaded() {} });
+  const waits = [];
+  await loader.load();
+  await loader.keepFresh({ setTimer: (_run, ms) => { waits.push(ms / 60_000); return {}; } });
+  assert.deepEqual(waits, [360]);
+});
+
+test("lists that came with a newer Squelch win over older downloaded ones, never over fresher ones", async t => {
+  const bundled = await mkdtemp(join(tmpdir(), "fox-starter-"));
+  t.after(() => rm(bundled, { recursive: true, force: true }));
+  const { directory } = await cachedStore(t, { ages: { one: 30, two: 1 } });
+  for (const { name } of LISTS) {
+    const path = join(bundled, `${name}.txt`);
+    await writeFile(path, list(`starter-${name}.example`));
+    const at = new Date(Date.now() - 5 * DAY);
+    await utimes(path, at, at);
+  }
+  const store = createFilterListStore({ directory, bundled, lists: LISTS, fetchImpl: async () => { throw new Error("offline"); } });
+  const blocker = await store.load();
+  assert.equal(blocks(blocker, "starter-one.example"), true, "30 days old against 5");
+  assert.equal(blocks(blocker, "old-two.example"), true, "1 day old against 5");
+  assert.equal(blocks(blocker, "starter-two.example"), false);
+});

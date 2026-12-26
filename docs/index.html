@@ -52,14 +52,15 @@
 </head>
 <body>
 <div class="wrap">
-  <header><img src="squelch-bolt.svg" alt=""><b>Squelch Browser</b><nav><a href="#install">Install</a><a href="https://github.com/Atticus-42/squelch-browser">Source</a></nav></header>
+  <header><img src="squelch-bolt.svg" alt=""><b>Squelch Browser</b><nav><a href="#install">Install</a><a href="#privacy">Privacy</a><a href="https://github.com/Atticus-42/squelch-browser">Source</a></nav></header>
   <main>
     <div class="hero">
       <div>
         <h1>Quiet until it matters.</h1>
-        <p class="lead">Squelch is a free Windows browser for watching videos and films online without the ads. It holds back what you didn't ask for: YouTube ads, pop-ups, redirects, trackers, cookie banners and noisy tabs. It lists every connection it makes on its own, and each one can be turned off.</p>
-        <a class="button" href="https://github.com/Atticus-42/squelch-browser/releases/download/v0.5.1/Squelch-Browser-Setup-0.5.1.exe">Download for Windows</a>
-        <p class="fine mono">0.5.1 · 64-bit · not code-signed yet · <a href="https://github.com/Atticus-42/squelch-browser/releases/latest">ZIP and checksums</a></p>
+        <p class="lead">Squelch is a free Windows browser for watching videos and films online without the ads. It holds back what you didn't ask for: YouTube ads, pop-ups, redirects, trackers, cookie banners and noisy tabs. It sends no usage data, and it lists every connection it makes on its own.</p>
+        <a class="button" href="https://github.com/Atticus-42/squelch-browser/releases/download/v0.5.2/Squelch-Browser-Setup-0.5.2.exe">Download for Windows</a>
+        <p class="fine mono">0.5.2 · Windows 10 and 11, 64-bit · not code-signed yet · <a href="https://github.com/Atticus-42/squelch-browser/releases/latest">ZIP and checksums</a></p>
+        <p class="fine">YouTube and most video sites play. Netflix, Disney+, Prime Video and other services with copy protection (DRM) don't.</p>
       </div>
       <img src="squelch.png" width="512" height="512" alt="Squelch logo: a black panther biting a yellow lightning bolt">
     </div>
@@ -90,20 +91,34 @@
 
     <section id="connections">
       <h2>What Squelch connects to</h2>
-      <p class="intro">Besides the sites you visit, these are the only connections Squelch makes on its own. A test in the source code fails if a new one is added without being listed.</p>
+      <p class="intro">Besides the sites you visit, these are the connections Squelch makes on its own, or when you use the feature named. A test in the source code fails if a new one is added without being listed.</p>
       <table>
         <thead><tr><th>Connection</th><th>When</th><th>Turn it off</th></tr></thead>
         <tbody>
-          <tr><td>Filter lists (easylist.to, ublockorigin.github.io, fanboy.co.nz)</td><td>At most every 4 days, only while a protection that uses them is on</td><td>Settings &gt; Privacy</td></tr>
-          <tr><td>New version check (api.github.com)</td><td>Once a day</td><td>Settings &gt; Updates</td></tr>
+          <tr><td>Filter lists (easylist.to, ublockorigin.github.io, fanboy.co.nz)</td><td>When a list is more than 4 days old, only while a protection that uses it is on. A first copy comes with Squelch</td><td>Settings &gt; Privacy</td></tr>
+          <tr><td>New versions (api.github.com, github.com, githubusercontent.com)</td><td>A check once a day; the download when there is a new version</td><td>Settings &gt; Updates</td></tr>
           <tr><td>Search suggestions (duckduckgo.com)</td><td>As you type in the address bar, never in private windows</td><td>Settings &gt; Search</td></tr>
           <tr><td>Translation language packs (Mozilla)</td><td>A small language list when a page is in another language; a pack only when you translate</td><td>No switch for the language list yet (it is small and cached for 7 days); packs download only when you translate</td></tr>
-          <tr><td>SponsorBlock and dislike counts</td><td>Only on YouTube videos</td><td>Settings &gt; YouTube</td></tr>
+          <tr><td>Site icons (the sites themselves)</td><td>For the sites in Squelch's taskbar menu that have no icon yet</td><td>Settings &gt; Built-in tools &gt; Taskbar</td></tr>
+          <tr><td>SponsorBlock (sponsor.ajay.app) and dislike counts (returnyoutubedislikeapi.com)</td><td>Only on YouTube videos</td><td>Settings &gt; YouTube</td></tr>
           <tr><td>Encrypted DNS provider</td><td>Only if you choose one</td><td>Settings &gt; Privacy</td></tr>
-          <tr><td>Extension updates (Google)</td><td>Only while you have Chrome extensions installed</td><td>Remove the extensions</td></tr>
-          <tr><td>Video tools (yt-dlp, FFmpeg from github.com)</td><td>Only after you agree, the first time you download a video</td><td>Decline the prompt</td></tr>
+          <tr><td>Extension updates (Google)</td><td>When you add an extension, then every 6 hours while you have one</td><td>Remove the extensions</td></tr>
+          <tr><td>Video tools (yt-dlp, FFmpeg from github.com)</td><td>Only after you agree, the first time you download a video or fact-check one; later a check for a newer yt-dlp when you use them</td><td>Decline the prompt</td></tr>
+          <tr><td>Fact-check (api.anthropic.com)</td><td>Only when you start a fact-check, with your own API key</td><td>Don't add a key</td></tr>
+          <tr><td>Bookmark link check (the bookmarked sites)</td><td>Only when you press Check links</td><td>Never runs on its own</td></tr>
         </tbody>
       </table>
+    </section>
+
+    <section id="privacy">
+      <h2>Privacy</h2>
+      <p class="intro">Squelch has no accounts, no usage statistics and no crash reports. Its makers receive nothing about you or what you watch.</p>
+      <dl>
+        <div><dt>What stays on your PC</dt><dd>History, bookmarks, open tabs, settings and film positions, in your Windows user folder. Saved passwords are there too, encrypted by Windows for your account. If you turn on sync, a copy also goes to the folder you choose.</dd></div>
+        <div><dt>What other services receive</dt><dd>DuckDuckGo gets what you type in the address bar, for suggestions. The dislike counter gets the ID of the YouTube video you open. SponsorBlock gets four characters made from that ID, too few to name the video. None of them gets cookies, but like any website they see your IP address.</dd></div>
+        <div><dt>The sites you visit</dt><dd>They follow their own privacy rules. Squelch blocks many of their trackers, not all of them.</dd></div>
+        <div><dt>Removing everything</dt><dd>When you uninstall in Windows Settings, choose to delete your data too, or later delete the folder <code>%APPDATA%\Squelch Browser</code>.</dd></div>
+      </dl>
     </section>
 
     <section id="install">
@@ -114,7 +129,9 @@
         <li>To bring your bookmarks and history from Chrome or Edge, use Settings &gt; Bookmarks and import.</li>
       </ol>
       <p class="note"><b>Windows may warn you.</b> Squelch isn't code-signed yet, so SmartScreen can say "unknown publisher". Choose <b>More info</b>, then <b>Run anyway</b>. To check your download first, run <code>Get-FileHash</code> on it in PowerShell and compare the result with <code>SHA256SUMS.txt</code> on the <a href="https://github.com/Atticus-42/squelch-browser/releases/latest">release page</a>.</p>
-      <p class="note"><b>Known limits.</b> This is an early version for Windows 10 and 11 only. Squelch tells you when a new version is out; it doesn't install updates by itself yet. Paid streaming services that need DRM, such as Netflix, Disney+, Prime Video and Max, won't play; YouTube and most other video sites do.</p>
+      <p class="note"><b>Have 0.5.1 or older?</b> Those versions can't update themselves because of a mistake in them. Download this one and run it once; your tabs, bookmarks and settings stay. Later versions install by themselves when you close Squelch.</p>
+      <p class="note"><b>Something not working?</b> Use Settings &gt; Updates &gt; Report a problem, or open an <a href="https://github.com/Atticus-42/squelch-browser/issues">issue on GitHub</a>.</p>
+      <p class="note"><b>Known limits.</b> This is an early version for Windows 10 and 11 only. Paid streaming services that need DRM, such as Netflix, Disney+, Prime Video and Max, won't play; YouTube and most other video sites do.</p>
     </section>
   </main>
   <footer>Squelch Browser is free software under GPL-3.0. <a href="https://github.com/Atticus-42/squelch-browser">Source code</a> and <a href="https://github.com/Atticus-42/squelch-browser/blob/main/THIRD-PARTY-NOTICES.md">third-party notices</a>.</footer>

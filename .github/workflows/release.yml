@@ -1,7 +1,7 @@
 # Builds and publishes a release when a version tag is pushed (see RELEASING.md).
 # The tag (for example v0.2.0) must match the version in package.json.
 #
-# Two jobs. "build" installs the npm packages, tests and builds; it never sees the update signing
+# Three jobs. "try" installs and uses the new build on a blank PC. "build" installs the npm packages, tests and builds; it never sees the update signing
 # key. "publish" gets the built files, signs the update manifest and creates the release; it is the
 # only job with SQUELCH_UPDATE_SIGNING_KEY, and it installs no packages (sign-update.mjs needs only
 # Node and this repository), so no dependency's code ever runs next to the key.
@@ -33,11 +33,20 @@ jobs:
             throw "Tag $env:GITHUB_REF_NAME does not match package.json version $version"
           }
 
+      - name: Check the website offers this version
+        run: |
+          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          if ($version -notmatch '-' -and -not (Get-Content docs/index.html -Raw).Contains("/v$version/Squelch-Browser-Setup-$version.exe")) {
+            throw "docs/index.html does not offer version $version"
+          }
+
       - run: npm ci
 
       - run: npm test
 
       - name: Package Squelch Browser
+        env:
+          SQUELCH_REQUIRE_LISTS: '1'
         run: npm run package:fox:win32-x64
 
       - name: Install Inno Setup
@@ -54,8 +63,48 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
-  publish:
+  # The new installer on a blank PC: install, first start, ads blocked, self-update, uninstall. Copies of
+  # Squelch install a release by themselves, so nothing is published unless this passes.
+  try:
     needs: build
+    runs-on: windows-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [first, update, previous]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-files
+          path: dist/release
+
+      - name: Get the version people have now
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: gh release download --pattern 'Squelch-Browser-Setup-*.exe' --dir previous
+
+      - name: Try it like a new person would
+        env:
+          SQUELCH_PART: ${{ matrix.part }}
+        run: node scripts/try-installer.mjs (Get-Item dist/release/Squelch-Browser-Setup-*.exe).FullName (Get-Item previous/*.exe).FullName "$pwd\shots"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pictures-${{ matrix.part }}
+          path: shots
+          retention-days: 7
+
+  publish:
+    needs: [build, try]
     runs-on: windows-latest
     timeout-minutes: 20
     permissions:

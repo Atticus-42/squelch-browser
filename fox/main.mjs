@@ -29,6 +29,7 @@ import { ANNOYANCE_LISTS, COOKIE_LISTS, createFilterListStore, parseFilterList, 
 import { cookieMatchesSite, cookieRemovalUrl, originsForSite, siteFromUrl, SITE_STORAGES } from "./site-data.mjs";
 import { createPopupMatcher } from "./popup-rules.mjs";
 import { createBlockerLoader } from "./blocker-loader.mjs";
+import { problemReportUrl } from "./problem-report.mjs";
 import { createPageStyles } from "./page-styles.mjs";
 import { buildContextMenuTemplate } from "./context-menu.mjs";
 import { AUTO_REFRESH_CHOICES, createAutoRefresher, refreshLabel, validRefreshSeconds } from "./auto-refresh.mjs";
@@ -3198,6 +3199,10 @@ function registerIpc() {
   });
   registerBackup();
   registerUpdates();
+  loginSetting("fox:settings:report-problem", () => {
+    ctx.tabManager.createTab(problemReportUrl({ version: app.getVersion(), windows: process.getSystemVersion() }));
+    return {};
+  });
   registerExtensions();
   registerCodingTools();
   registerVideoDownloader();
@@ -3498,11 +3503,11 @@ app.whenReady().then(async () => {
     quietNotifications: quietFocusNotifications,
     onChange: publishPermissions
   });
-  filterListStore = createFilterListStore({ directory: join(app.getPath("userData"), "filter-lists"), fetchImpl: (url, options) => net.fetch(url, options) });
-  cookieListStore = createFilterListStore({ directory: join(app.getPath("userData"), "filter-lists"), lists: COOKIE_LISTS, fetchImpl: (url, options) => net.fetch(url, options) });
-  annoyanceListStore = createFilterListStore({ directory: join(app.getPath("userData"), "filter-lists"), lists: ANNOYANCE_LISTS, fetchImpl: (url, options) => net.fetch(url, options) });
+  filterListStore = createFilterListStore({ directory: join(app.getPath("userData"), "filter-lists"), bundled: join(here, "filter-lists"), fetchImpl: (url, options) => net.fetch(url, options) });
+  cookieListStore = createFilterListStore({ directory: join(app.getPath("userData"), "filter-lists"), bundled: join(here, "filter-lists"), lists: COOKIE_LISTS, fetchImpl: (url, options) => net.fetch(url, options) });
+  annoyanceListStore = createFilterListStore({ directory: join(app.getPath("userData"), "filter-lists"), bundled: join(here, "filter-lists"), lists: ANNOYANCE_LISTS, fetchImpl: (url, options) => net.fetch(url, options) });
   setupSession(session.defaultSession);
-  void loadContentBlocker().catch(() => {});
+  void loadContentBlocker().catch(() => {}).then(() => blockerLoader.keepFresh());
   {
     applySpelling(uiPrefs(await settingsStore.load()).checkSpelling);
   }

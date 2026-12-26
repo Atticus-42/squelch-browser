@@ -9,22 +9,29 @@ A release is a version tag. Pushing the tag makes GitHub Actions test, package a
    pre-release; Squelch's update check only looks at the latest full release, so pre-releases are neither
    announced nor installed.
 2. Set it in `package.json` and the lock file: `npm version 0.2.0 --no-git-tag-version`.
-3. Run `npm test`, then commit: `git commit -am "Release 0.2.0"`.
+3. Set the same version in the download button and the line under it in `docs/index.html` (the workflow stops
+   if the button offers another version).
+4. Run `npm test`, then commit: `git commit -am "Release 0.2.0"`.
 
 ## 2. Tag and push
 
 ```
 git tag v0.2.0
-git push origin main v0.2.0
+git push origin v0.2.0
 ```
+
+Push `main` once the release is out (`git push origin main`): the website follows `main`, and its download
+button must not point at a release that isn't there yet.
 
 The tag must be `v` plus the version in `package.json`; the workflow stops if they differ.
 
 ## 3. What the workflow does
 
-It runs two jobs on Windows runners with Node 24. The **build** job runs `npm ci` and `npm test`, packages
+It runs three jobs on Windows runners with Node 24. The **build** job runs `npm ci` and `npm test`, packages
 Squelch (`npm run package:fox:win32-x64`), installs Inno Setup and runs `node scripts/build-installer.mjs --zip`;
-it never sees the signing key. The **publish** job takes the built files, installs no packages, signs the
+it never sees the signing key. The **try** job installs the result on a blank PC and uses it
+(`scripts/try-installer.mjs`): first start, a blocked ad, a self-update from a local feed, and the uninstall.
+If any check fails, nothing is published; the pictures it took are in the run's artifacts. The **publish** job takes the built files, installs no packages, signs the
 update manifest with `node scripts/sign-update.mjs` (see "Update signing key" below; without the secret the
 release fails) and creates the GitHub release with these assets, using the built-in `GITHUB_TOKEN`:
 
