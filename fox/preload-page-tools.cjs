@@ -323,7 +323,10 @@ if (config?.youtubeAds) {
 }
 
 /* Helpers shared by the tools below. */
-const typing = target => {
+// Takes the event, not its target: for a box inside a shadow root (Reddit's and archive.org's search), the
+// target a listener outside sees is the component around it, and only the event's path starts at the box.
+const typing = event => {
+  const target = event.composedPath?.()[0] ?? event.target;
   const element = target instanceof Element ? target : document.activeElement;
   if (!element) return false;
   if (element.isContentEditable || document.designMode === "on") return true;
@@ -360,6 +363,58 @@ const overlayHost = ({ inFullscreen = false } = {}) => {
   }
   return shadow;
 };
+
+/* sealed-videos:start */
+/* Players built as web components (archive.org) keep their <video> inside a shadow root. A search of the page
+   does not find it, and its events never reach a listener on the document. Each time something starts playing
+   in the tab the main process says so, and this frame then looks through its open shadow roots, and listens
+   in those that hold a video from then on. A closed shadow root stays out of reach. */
+const videoRoots = new Set(); // only the speed keys search these again
+const heardRoots = new WeakSet();
+const videoListeners = [];
+// A video of the page shown through a component's slot passes through both: only its own root counts.
+const listenIn = (root, name, run) => root.addEventListener(name, event => {
+  if (event.target instanceof HTMLVideoElement && event.target.getRootNode() === root) run(event.target);
+}, true);
+const onVideo = (name, run) => { videoListeners.push([name, run]); listenIn(document, name, run); };
+// Players taken out of the page are let go.
+const dropGoneRoots = () => { for (const root of videoRoots) if (!root.host.isConnected) videoRoots.delete(root); };
+const allVideos = () => {
+  dropGoneRoots();
+  return [document, ...videoRoots].flatMap(root => [...root.querySelectorAll("video")]);
+};
+const findSealedVideos = () => {
+  dropGoneRoots();
+  const search = root => {
+    for (const element of root.querySelectorAll("*")) if (element.shadowRoot) visit(element.shadowRoot);
+  };
+  const visit = root => {
+    const videos = root.querySelectorAll("video");
+    if (videos.length && config.videoSpeed) videoRoots.add(root);
+    if (videos.length && !heardRoots.has(root)) {
+      heardRoots.add(root);
+      for (const [name, run] of videoListeners) listenIn(root, name, run);
+      // What these videos already told before anyone listened. Only our own tools hear it, not the page.
+      const tell = (name, video) => { for (const [heard, run] of videoListeners) if (heard === name) run(video); };
+      for (const video of videos) {
+        if (video.readyState >= 1) tell("loadedmetadata", video);
+        if (!video.paused && !video.ended) tell("play", video);
+      }
+    }
+    search(root);
+  };
+  search(document);
+};
+if (config?.resumeVideos || config?.videoSpeed) {
+  // At once, and again a second later for a player that puts its video in the page only after it started.
+  let again = null;
+  ipcRenderer.on("fox:media:started", () => {
+    if (again) return;
+    findSealedVideos();
+    again = setTimeout(() => { again = null; findSealedVideos(); }, 1000);
+  });
+}
+/* sealed-videos:end */
 
 /* When the person last pressed a key or a mouse button in this frame: tells their own pause or seek from
    one the site made. Listens before the video keys below, which keep their keys from later listeners. */
@@ -476,7 +531,7 @@ if (web && isTop) {
 }
 if (config?.backspaceBack) {
   window.addEventListener("keydown", event => {
-    if (event.key !== "Backspace" || !plainKey(event) || event.defaultPrevented || typing(event.target)) return;
+    if (event.key !== "Backspace" || !plainKey(event) || event.defaultPrevented || typing(event)) return;
     if (formTouched()) return;
     event.preventDefault();
     ipcRenderer.send("fox:page-tools:history", event.shiftKey ? "forward" : "back");
@@ -664,8 +719,8 @@ if (config?.videoSpeed) {
   let badge = null;
   let badgeTimer = null;
   let hidden = false;
-  const videos = () => [...document.querySelectorAll("video")];
-  const current = () => videos().find(video => !video.paused) ?? videos().find(video => video.getBoundingClientRect().width > 80) ?? videos()[0];
+  const videos = allVideos;
+  const current = () => videos().find(video => !video.paused) ?? videos().find(underPointer) ?? videos().find(video => video.getBoundingClientRect().width > 80) ?? videos()[0];
   const showBadge = (video, text) => {
     if (hidden || !video) return;
     if (!badge) {
@@ -701,8 +756,12 @@ if (config?.videoSpeed) {
   };
   const inUse = () => videos().some(video => (!video.paused && !video.ended) || underPointer(video));
   window.addEventListener("keydown", event => {
-    if (!plainKey(event) || event.shiftKey || typing(event.target) || !videos().length || !inUse()) return;
-    const key = event.key.toLowerCase();
+    if (!plainKey(event) || event.shiftKey || typing(event)) return;
+    const key = String(event.key).toLowerCase();
+    if (!["d", "a", "s", "g", "z", "x", "v"].includes(key)) return;
+    // A player inside a shadow root is only known once something has played: look now if no known video is in use.
+    if (!event.repeat && !inUse()) findSealedVideos();
+    if (!inUse()) return;
     const video = current();
     if (key === "d") apply(speed + 0.1);
     else if (key === "a") apply(speed - 0.1);
@@ -716,18 +775,14 @@ if (config?.videoSpeed) {
     event.stopImmediatePropagation();
   }, true);
   // New videos (next episode, next Short) keep your speed; the site's own speed menu still works.
-  document.addEventListener("play", event => {
-    if (event.target instanceof HTMLVideoElement && speed !== 1 && event.target.playbackRate !== speed) {
-      // YouTube's own "default speed" (Settings › Built-in tools) applies until you pick one here.
-      settingRate = true;
-      event.target.playbackRate = speed;
-      settingRate = false;
-    }
-  }, true);
-  document.addEventListener("ratechange", event => {
-    if (settingRate || !(event.target instanceof HTMLVideoElement)) return;
-    speed = event.target.playbackRate;
-  }, true);
+  onVideo("play", video => {
+    if (speed === 1 || video.playbackRate === speed) return;
+    // YouTube's own "default speed" (Settings › Built-in tools) applies until you pick one here.
+    settingRate = true;
+    video.playbackRate = speed;
+    settingRate = false;
+  });
+  onVideo("ratechange", video => { if (!settingRate) speed = video.playbackRate; });
 }
 
 /* Resume where you stopped: a video of 10 minutes or more remembers its place (every 10 s while it plays,
@@ -876,26 +931,25 @@ if (config?.resumeVideos) {
       close();
     });
   };
-  const watch = (name, run) => document.addEventListener(name, event => { if (event.target instanceof HTMLVideoElement) run(event.target); }, true);
   // A seek right after a key or mouse press is the person's own. Not one that follows the press that
   // started playback (players often seek once then), nor the seek our own buttons make.
-  watch("seeking", video => {
+  onVideo("seeking", video => {
     const now = Date.now();
     if (now - lastInputAt < 1000 && playedAt < lastInputAt && now - ownSeekAt > 1500) chosen.add(video);
   });
-  watch("play", video => {
+  onVideo("play", video => {
     playedAt = Date.now();
     playing = video;
     if (!ticker) ticker = setInterval(() => { if (playing && !playing.paused) save(playing); }, SAVE_EVERY_MS);
   });
-  watch("pause", video => {
+  onVideo("pause", video => {
     save(video);
     if (playing === video) { clearInterval(ticker); ticker = null; }
   });
-  watch("ended", save);
-  watch("loadedmetadata", offer);
-  watch("durationchange", offer);
-  watch("emptied", video => { prompted.delete(video); chosen.delete(video); });
+  onVideo("ended", save);
+  onVideo("loadedmetadata", offer);
+  onVideo("durationchange", offer);
+  onVideo("emptied", video => { prompted.delete(video); chosen.delete(video); });
   const leave = () => save(playing);
   window.addEventListener("pagehide", leave, true);
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") leave(); });
@@ -1303,7 +1357,7 @@ if (config?.filmMode && web) {
     // F toggles film mode: a real, plain key press, not held down, not while typing. The key is taken from
     // the page only in a frame that has the film (or is showing it); the main process checks the others.
     window.addEventListener("keydown", event => {
-      if (!event.isTrusted || event.repeat || !plainKey(event) || event.shiftKey || String(event.key).toLowerCase() !== "f" || typing(event.target)) return;
+      if (!event.isTrusted || event.repeat || !plainKey(event) || event.shiftKey || String(event.key).toLowerCase() !== "f" || typing(event)) return;
       if (token || best()) {
         event.preventDefault();
         event.stopImmediatePropagation();
@@ -2172,7 +2226,7 @@ if (reddit && isTop) {
       return true;
     };
     window.addEventListener("keydown", event => {
-      if (!plainKey(event) || typing(event.target)) return;
+      if (!plainKey(event) || typing(event)) return;
       const handled = (reddit.keyboard && oldReddit && basicKeys(event.key)) || (reddit.commentNav && handleComments(event, event.key));
       if (handled) event.preventDefault();
     }, true);

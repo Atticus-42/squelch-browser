@@ -3251,6 +3251,12 @@ function watchForDoubleEscape(win, input, consumed) {
 
 function wireTabEvents(view, win) {
   wireFilmTab(view);
+  // Every frame hears that something plays, and looks for players inside shadow roots (preload-page-tools.cjs).
+  view.webContents.on("media-started-playing", () => {
+    for (const frame of view.webContents.mainFrame.framesInSubtree) {
+      try { frame.send("fox:media:started"); } catch { /* the frame has just gone */ }
+    }
+  });
   // A page's own fullscreen (YouTube's button, any video's) covers the whole window, not just the
   // page area under the toolbar. Electron already makes the window itself fullscreen.
   let pageFullscreen = false;

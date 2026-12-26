@@ -14,7 +14,8 @@ const part = (from, to) => {
   return source.slice(start, end);
 };
 const INPUT = "/* When the person last pressed";
-const RESUME = part("/* Resume where you stopped:", "/* Scroll to top:");
+const SEALED = part("/* sealed-videos:start */", "/* sealed-videos:end */");
+const RESUME = SEALED + part("/* Resume where you stopped:", "/* Scroll to top:");
 const YOUTUBE = part("/* YouTube, second line of defence:", "/* Backspace goes back");
 const inputTracker = source.includes(INPUT) ? part(INPUT, "/* YouTube, second line of defence:") : "let lastInputAt = 0;";
 
@@ -31,7 +32,7 @@ function run(t, block, { url, body, config, ipcRenderer = {} }) {
   const press = (name = "pointerdown") => { for (const [type, run] of listeners) if (type === name) run({ isTrusted: true, type: name, buttons: 1 }); };
   const names = ["config", "isTop", "window", "document", "location", "HTMLVideoElement", "MutationObserver", "Event", "innerWidth", "innerHeight", "ipcRenderer", "fullscreenHosts", "syncFullscreenHosts", "whenReady"];
   new Function(...names, `${inputTracker}\n${block}`)(config, true, window, window.document, window.location, window.HTMLVideoElement, window.MutationObserver, window.Event,
-    1000, 800, ipcRenderer, new Set(), () => {}, ready => ready());
+    1000, 800, { on() {}, ...ipcRenderer }, new Set(), () => {}, ready => ready());
   return { window, document: window.document, press, tick: ms => { for (let left = ms; left > 0; left -= 100) t.mock.timers.tick(Math.min(100, left)); } }; // small steps: the mocked clock jumps to the end of each
 }
 
@@ -235,4 +236,89 @@ test("a second popup is answered once more", t => {
     page.document.querySelector("ytd-enforcement-message-view-model").remove();
     page.tick(1000);
   }
+});
+
+// Players made as web components: the video sits inside a shadow root.
+function sealedPage(t, { mode = "open", videoSpeed = true } = {}) {
+  let started = null;
+  const heard = [];
+  let roots = null;
+  const page = run(t, `${SEALED}
+    onVideo("loadedmetadata", video => ipcRenderer.heard("loadedmetadata", video));
+    onVideo("play", video => ipcRenderer.heard("play", video));
+    ipcRenderer.kept(videoRoots);`, {
+    url: URL_A, body: "<film-player></film-player>", config: { resumeVideos: true, videoSpeed },
+    ipcRenderer: { on: (name, run) => { if (name === "fox:media:started") started = run; }, heard: (name, video) => heard.push([name, video.id]), kept: set => { roots = set; } }
+  });
+  const host = page.document.querySelector("film-player");
+  const root = host.attachShadow({ mode });
+  const add = (id, { playing = true } = {}) => {
+    const video = page.document.createElement("video");
+    video.id = id;
+    Object.defineProperties(video, { readyState: { value: 4 }, paused: { value: !playing } });
+    root.append(video);
+    return video;
+  };
+  return { ...page, host, root, heard, add, started: () => started(), kept: () => roots.size };
+}
+
+test("a video inside a shadow root is found when something starts playing, and heard once from then on", t => {
+  const page = sealedPage(t);
+  const film = page.add("film");
+  assert.deepEqual(page.heard, []);
+  page.started();
+  assert.deepEqual(page.heard, [["loadedmetadata", "film"], ["play", "film"]], "it is told what it missed");
+  page.tick(1500);
+  page.started();
+  page.tick(1500);
+  film.dispatchEvent(new page.window.Event("play"));
+  assert.equal(page.heard.length, 3, "one listener, however often the page was searched");
+});
+
+test("a player that puts its video in the page just after it started is found a second later", t => {
+  const page = sealedPage(t);
+  page.started();
+  page.add("film");
+  assert.deepEqual(page.heard, []);
+  page.tick(1100);
+  assert.deepEqual(page.heard, [["loadedmetadata", "film"], ["play", "film"]]);
+});
+
+test("a video of the page itself shown through a slot is heard once", t => {
+  const page = sealedPage(t);
+  page.add("trailer", { playing: false });
+  page.root.append(page.document.createElement("slot"));
+  const film = page.document.createElement("video");
+  film.id = "film";
+  page.host.append(film);
+  page.started();
+  page.heard.length = 0;
+  film.dispatchEvent(new page.window.Event("play"));
+  assert.deepEqual(page.heard, [["play", "film"]]);
+});
+
+test("a player taken out of the page is let go at the next search", t => {
+  const page = sealedPage(t);
+  page.add("film");
+  page.started();
+  assert.equal(page.kept(), 1);
+  page.host.remove();
+  page.tick(1100);
+  assert.equal(page.kept(), 0);
+});
+
+test("with the speed keys off no player is held on to", t => {
+  const page = sealedPage(t, { videoSpeed: false });
+  page.add("film");
+  page.started();
+  assert.equal(page.heard.length, 2);
+  assert.equal(page.kept(), 0);
+});
+
+test("a closed shadow root is left alone", t => {
+  const page = sealedPage(t, { mode: "closed" });
+  page.add("film");
+  page.started();
+  page.tick(1100);
+  assert.deepEqual(page.heard, []);
 });
