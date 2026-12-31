@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Support Squelch Browser</title>
+<meta name="description" content="Squelch is free. If it has been useful, you can say thanks with GCash, Maya, a Philippine bank app or Ko-fi.">
+<link rel="icon" href="squelch-bolt.svg" type="image/svg+xml">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#dde8e2,#112729);--ink:light-dark(#0b1d1f,#f3f4e9);--soft:light-dark(#2f4a48,#b4c8c2);--rule:light-dark(#7c9891,#41676a);--sun:#fed504;--black:#071011;--cut:polygon(0 3px,100% 0,calc(100% - 8px) 100%,5px calc(100% - 3px));--title:Candara,"Segoe UI Variable Display","Segoe UI",system-ui,sans-serif}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:18px/1.55 "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif}
+main{max-width:1080px;margin:auto;padding:clamp(24px,4vw,48px) 5vw 72px}
+h1,h2{font-family:var(--title);font-weight:700;text-wrap:balance;margin:0}
+h1{font-size:clamp(46px,7vw,92px);line-height:.92;letter-spacing:-.02em;margin-top:32px}
+h2{font-size:32px;line-height:1.1}
+p{margin:16px 0 0;max-width:36em;color:var(--soft)}
+a{color:inherit;text-underline-offset:4px;text-decoration-thickness:1px}a:hover{text-decoration-thickness:3px}
+.back{display:inline-block;padding:6px 0}
+:focus-visible{outline:3px solid var(--ink);outline-offset:4px}
+.pay{display:grid;grid-template-columns:320px 1fr;gap:clamp(28px,5vw,64px);align-items:center;margin-top:48px}
+.pay img{display:block;width:100%;height:auto;padding:10px;background:#fff;border:3px solid var(--black)}
+ol{margin:16px 0 28px;padding-left:24px}li{padding-left:4px;margin-top:6px}
+.cut{position:relative;isolation:isolate;display:inline-block;color:var(--black);font:700 22px/1 var(--title);padding:21px 34px 22px;text-decoration:none}
+.cut::before,.cut::after{content:"";position:absolute;z-index:-2;inset:-3px;background:var(--black);clip-path:var(--cut)}
+.cut::after{z-index:-1;inset:0 1px;background:var(--sun)}.cut:hover::after{background:#ffe45c}.cut:active{translate:0 1px}
+.other{margin-top:56px;padding-top:28px;border-top:2px solid var(--rule)}.other .cut{margin-top:24px}
+@media(max-width:760px){.pay{grid-template-columns:1fr}.pay img{max-width:320px}}
+</style>
+</head>
+<body>
+<main>
+  <a class="back" href="./">Back to Squelch</a>
+  <h1>If Squelch has been useful</h1>
+  <p>Squelch is free and stays free, with nothing held back for people who pay. Any amount is welcome. Thank you.</p>
+  <section class="pay">
+    <img src="art/squelch-support-qr.png" width="500" height="500" alt="InstaPay QR code for supporting Squelch">
+    <div>
+      <h2>GCash, Maya or your bank</h2>
+      <ol>
+        <li>Save the QR picture to your phone.</li>
+        <li>In GCash, Maya or your bank app, open the QR scanner and upload the picture.</li>
+        <li>Type any amount and send.</li>
+      </ol>
+      <a class="cut" href="art/squelch-support-qr.png" download>Save the QR picture</a>
+      <p>On a computer? Scan it with your phone. The name in your app is partly hidden, and that is normal. Your app shows any fee before you send.</p>
+    </div>
+  </section>
+  <section class="other">
+    <h2>From another country</h2>
+    <a class="cut" href="https://ko-fi.com/atticus2022">Support me on Ko-fi</a>
+  </section>
+</main>
+</body>
+</html>
