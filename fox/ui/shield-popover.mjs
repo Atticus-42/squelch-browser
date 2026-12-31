@@ -26,6 +26,7 @@ export function installShield(fox, overlay) {
     $("#shield-status").textContent = !protection.enabled ? "Site blocking and fingerprint protection are paused. Global privacy settings still apply."
       : !protection.blockingEnabled ? "Ad and tracker blocking is disabled in Settings."
       : !protection.blockerReady ? "Filter lists are not available yet."
+      : protection.basicRules ? "Ad and tracker blocking is active with basic rules for now. Some ads may get through."
       : "Ad and tracker blocking is active.";
     const labels = [["Trackers blocked", protection.counts.trackers], ["Ads blocked", protection.counts.ads], ["Consent requests blocked", protection.counts.consent], ["Banners and pop-ups closed", protection.counts.cookies], ["Fingerprinting attempts", "Not measured"]];
     $("#shield-categories").replaceChildren(...labels.flatMap(([label, value]) => [node("dt", label), node("dd", String(value ?? 0))]));

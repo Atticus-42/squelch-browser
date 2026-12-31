@@ -732,7 +732,7 @@ async function render() {
     : [Object.assign(document.createElement("li"), { textContent: "None." })]));
   const blocker = state.blocker ?? {};
   document.querySelector("#blocker-status").textContent = blocker.ready
-    ? `${blocker.hosts.toLocaleString()} ad and tracker domains loaded`
+    ? `${blocker.hosts.toLocaleString()} ad and tracker domains loaded${blocker.basicRules ? " (basic rules for now)" : ""}`
     : "Lists not downloaded yet — they download automatically, or click Update.";
   document.querySelector("#blocker-allowlist").replaceChildren(...(blocker.allowlist ?? []).map(site => {
     const row = document.createElement("li");

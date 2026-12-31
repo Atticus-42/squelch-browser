@@ -70,6 +70,7 @@ export function createAdEngineStore({ lists, directory, build, onBuilt = () => {
   let inUse = false; // a full engine has been handed over
   let working = Promise.resolve();
   let saving = Promise.resolve();
+  let building = Promise.resolve();
 
   async function makeEngine() {
     const bytes = await build();
@@ -78,14 +79,19 @@ export function createAdEngineStore({ lists, directory, build, onBuilt = () => {
     return { bytes, blocker };
   }
 
+  // A second try, for a PC that was short of memory for a moment: without it the simple rules stay until
+  // the next start or list update.
+  const makeWithRetry = turn => makeEngine().catch(error => {
+    if (turn !== newest) return null;
+    console.error("[squelch] ad engine, trying again:", error?.message ?? error);
+    return makeEngine();
+  });
+
   async function buildAndSave(turn, file) {
-    // A second try, for a PC that was short of memory for a moment: without it the simple rules stay until
-    // the next start or list update.
-    const made = await makeEngine().catch(error => {
-      if (turn !== newest) return null;
-      console.error("[squelch] ad engine, trying again:", error?.message ?? error);
-      return makeEngine();
-    });
+    // One at a time, because each needs a lot of memory; lists that are old by their turn are left out.
+    const mine = building.then(() => (turn === newest ? makeWithRetry(turn) : null));
+    building = mine.catch(() => {});
+    const made = await mine;
     if (!made || turn !== newest) return; // newer lists came in meanwhile
     const { bytes, blocker } = made;
     inUse = true;

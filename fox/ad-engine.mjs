@@ -82,6 +82,11 @@ export function askingFrameUrl(details) {
 
 const LET_THROUGH = Object.freeze({ category: null, excepted: false });
 
+// Rules look at the start of an address only. Some patterns in the lists take time that grows with the square
+// of its length, this runs on the browser's own thread, and a page can ask for addresses of any length.
+const ADDRESS_LIMIT = 4096;
+const shortened = url => (typeof url === "string" && url.length > ADDRESS_LIMIT ? url.slice(0, ADDRESS_LIMIT) : url);
+
 export function createAdMatcher({ engine, size, trackerIds, pageExceptionIds }, { siteOf }) {
   const pages = new Map(); // page address -> what the lists say about the whole page
 
@@ -108,8 +113,9 @@ export function createAdMatcher({ engine, size, trackerIds, pageExceptionIds }, 
     // category: "ads" or "trackers" for a request to block, otherwise null.
     // excepted: a rule would have blocked it, but the lists make an exception.
     //   pageUrl: the page in the tab; frameUrl: the frame that asks, when it is another one
-    judge({ url, pageUrl, frameUrl, resourceType }) {
+    judge({ resourceType, ...addresses }) {
       const type = REQUEST_TYPES[resourceType];
+      const [url, pageUrl, frameUrl] = [addresses.url, addresses.pageUrl, addresses.frameUrl].map(shortened);
       if (!type || !/^(?:https?|wss?):/iu.test(url ?? "") || !/^https?:/iu.test(pageUrl ?? "")) return LET_THROUGH;
       try {
         // A page's requests to its own site are left alone, as they always were.
@@ -127,7 +133,7 @@ export function createAdMatcher({ engine, size, trackerIds, pageExceptionIds }, 
     // Which hiding rules may be used on a page.
     hidingFor(pageUrl) {
       try {
-        return pageRules(pageUrl).hiding;
+        return pageRules(shortened(pageUrl)).hiding;
       } catch {
         return { generic: true, specific: true };
       }

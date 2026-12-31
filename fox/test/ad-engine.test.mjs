@@ -28,6 +28,17 @@ test("$badfilter takes a rule out", () => {
   assert.equal(ask(matcher("||ads.example.net^\n||ads.example.net^$badfilter"), "https://ads.example.net/a.js").category, null);
 });
 
+test("a very long address doesn't hold everything up, and is still blocked by its host", () => {
+  // A pattern like the ones in EasyList, whose time grows with the square of the address's length.
+  const match = matcher("/^https?:\\/\\/.*\\/.*sw[0-9._].*/$script\n||ads.example.net^");
+  const long = "/".repeat(60_000);
+  const from = performance.now();
+  assert.equal(ask(match, `https://any.example.org/${long}`).category, null);
+  assert.equal(ask(match, "https://any.example.org/a.js", { page: `https://news.example.com/${long}` }).category, null);
+  assert.ok(performance.now() - from < 1000, `took ${Math.round(performance.now() - from)} ms`);
+  assert.equal(ask(match, `https://ads.example.net/${long}`).category, "ads");
+});
+
 test("rules for one site apply on that site only", () => {
   const match = matcher("||cdn.example.net^$domain=news.example.com\n||img.example.net^$domain=~news.example.com");
   assert.equal(ask(match, "https://cdn.example.net/a.js").category, "ads");

@@ -40,6 +40,7 @@ test("the first start protects at once with the simple rules, then swaps in the 
   await store.settled();
   assert.equal(builds(), 1);
   assert.equal(built.length, 1);
+  assert.deepEqual([first.full, built[0].full], [false, true], "Shield says which rules are in use");
   assert.equal(built[0].judge(request("https://any.example.org/banner/ads.js")).category, "ads");
   assert.equal(built[0].judge(request("https://ads.example.net/player.js")).category, null);
   assert.equal(built[0].judge(request("https://count.example.net/a.js")).category, "trackers");
@@ -126,16 +127,24 @@ test("a build that fails once is tried again; an unreadable one too, but only on
   assert.equal(damaged.built.length, 0);
 });
 
-test("a build that was overtaken by newer lists is thrown away", async t => {
+test("a build that was overtaken by newer lists is thrown away, and only one runs at a time", async t => {
+  // Each takes about 200 MB for a moment.
   const waiting = [];
   const { make, built, writeLists } = await setup(t, { build: () => new Promise(resolve => waiting.push(resolve)) });
+  const pause = () => new Promise(resolve => setTimeout(resolve, 30));
   const store = make();
   await store.load();
   await writeLists(`${LIST}||newer.example.net^\n`);
   await store.load();
-  waiting[1](packBlocker([{ text: "||second.example.net^" }]));
+  await writeLists(`${LIST}||newest.example.net^\n||one.example.net^\n`);
+  await store.load();
+  await pause();
+  assert.equal(waiting.length, 1, "the others wait for the first");
   waiting[0](packBlocker([{ text: "||first.example.net^" }]));
+  while (waiting.length < 2) await pause();
+  waiting[1](packBlocker([{ text: "||second.example.net^" }]));
   await store.settled();
+  assert.equal(waiting.length, 2, "the lists in between were never built");
   assert.equal(built.length, 1);
   assert.equal(built[0].judge(request("https://second.example.net/a.js")).category, "ads");
 });

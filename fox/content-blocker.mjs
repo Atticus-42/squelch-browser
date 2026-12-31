@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { mkdir, readFile, readdir, rename, stat, writeFile } from "node:fs/promises";
+import { mkdir, readFile, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { getDomain } from "tldts";
 
@@ -84,7 +84,7 @@ export function looksLikeFilterList(text) {
 
 // A file that a list pulls in often has no heading of its own, but starts with a comment and has rules.
 const looksLikeListPart = text => typeof text === "string" && text.length <= 40_000_000 && /^\s*[!\[]/u.test(text) && hasRules(text);
-const hasRules = text => /^[^!\[\s]/mu.test(text);
+const hasRules = text => /^[ \t]*[^!\[\s]/mu.test(text);
 
 export function emptyCosmetic() {
   return { generic: new Set(), genericExceptions: new Set(), specific: new Map(), exceptions: new Map() };
@@ -268,6 +268,8 @@ export function createBlocker({ hosts = new Set(), exceptions = new Set(), hostT
       if (!trackers && candidates.some(item => trackerHosts.has(item))) return false;
       return listed(candidates, TYPE_BITS.subFrame);
     },
+    // false while only the rules for whole hosts are in use.
+    full: Boolean(matcher),
     cosmeticSize: cosmeticFilter.size,
     cosmeticCacheSize: () => cosmeticFilter.cacheSize,
     // With the page's address, the lists' wishes for that page count too: on some sites the general hiding
@@ -365,6 +367,13 @@ export function createFilterListStore({ directory, bundled = null, fetchImpl = f
     }
   }
 
+  // Parts that a list has stopped naming would stay in the folder for good.
+  async function removeOldParts(list, parts) {
+    const named = new Set(parts.map(part => `${partName(list, part)}.txt`));
+    const old = (await readdir(directory).catch(() => [])).filter(name => name.startsWith(`${list.name}+`) && name.endsWith(".txt") && !named.has(name));
+    await Promise.all(old.map(name => rm(join(directory, name), { force: true }).catch(() => {})));
+  }
+
   async function download({ list, parts }) {
     let main = null;
     if (!parts) {
@@ -379,6 +388,7 @@ export function createFilterListStore({ directory, bundled = null, fetchImpl = f
       const mayBeEmpty = !hasRules(await read(name).catch(() => ""));
       return save(new URL(part, list.url).href, name, text => looksLikeListPart(text) || (mayBeEmpty && looksLikeFilterList(text)));
     }));
+    if (main !== null) await removeOldParts(list, includedFiles(main));
     return main !== null || saved.some(text => text !== null);
   }
 

@@ -27,6 +27,10 @@ test("popover supports keyboard dismissal, focus trapping, correct domains and a
   assert.match($("#shield-categories").textContent, /Fingerprinting attemptsNot measured/);
   assert.match($("#shield-domains").textContent, /tracker.example \(2\)/);
   assert.match($("#shield-connection").textContent, /HTTPS/);
+  assert.equal($("#shield-status").textContent, "Ad and tracker blocking is active.");
+  controller.update({ ...tab, shield: { ...tab.shield, basicRules: true } });
+  assert.equal($("#shield-status").textContent, "Ad and tracker blocking is active with basic rules for now. Some ads may get through.");
+  controller.update(tab);
   $("#shield-report").focus();
   $("#shield-report").dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true }));
   assert.equal(document.activeElement, $("#shield-close"));

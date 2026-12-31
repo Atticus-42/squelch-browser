@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -304,6 +304,21 @@ test("a new part that has no rules yet counts as there, but never replaces one t
   const comment = await partedStore(t, { ...PARTED, "https://lists.example/f/two.txt": "! nothing here\n" });
   await comment.store.update();
   assert.equal(await comment.store.needsUpdate(), true, "a bare comment is no list");
+});
+
+test("a part whose rules are indented has rules, and parts a list no longer names are removed", async t => {
+  const indented = "! Title: two\n  ||two.example^\n";
+  const first = await partedStore(t, { ...PARTED, "https://lists.example/f/two.txt": indented });
+  await first.store.update();
+  const later = await partedStore(t, { ...PARTED, "https://lists.example/f/two.txt": "! Title: two\n" }, { directory: first.folder });
+  await later.store.update({ force: true });
+  assert.match((await later.store.texts())[0].text, /two\.example/u);
+  const names = async () => (await readdir(first.folder)).sort();
+  assert.deepEqual(await names(), ["ub+one.txt", "ub+two.txt", "ub.txt"]);
+  await writeFile(join(first.folder, "ub-other+two.txt"), "! another list's part\n||x.example^\n");
+  const shorter = await partedStore(t, { ...PARTED, "https://lists.example/f/filters.txt": MAIN.replace("!#include two.txt\n", "") }, { directory: first.folder });
+  await shorter.store.update({ force: true });
+  assert.deepEqual(await names(), ["ub+one.txt", "ub-other+two.txt", "ub.txt"]);
 });
 
 test("a part that comes back as a web page never replaces the saved one", async t => {

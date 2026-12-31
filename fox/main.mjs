@@ -2454,7 +2454,7 @@ async function settingsState(settings = null) {
     },
     certExceptions: (settings.certExceptions ?? []).map(({ host, fingerprint }) => ({ host, fingerprint })),
     blocker: {
-      ready: Boolean(contentBlocker), hosts: contentBlocker?.size ?? 0, updatedAt: blockerListsUpdatedAt,
+      ready: Boolean(contentBlocker), basicRules: contentBlocker?.full === false, hosts: contentBlocker?.size ?? 0, updatedAt: blockerListsUpdatedAt,
       allowlist: settings.blockerAllowlist ?? [],
       popupAllowlist: settings.popupAllowlist ?? []
     },
@@ -2512,6 +2512,7 @@ async function browserState(win = currentWindow, saved = null) {
           ...(view2 ? shieldPage(view2.id) : { counts: {}, domains: [], document: 0 }),
           enabled: Boolean(site) && !(saved.blockerAllowlist ?? []).includes(site),
           blockerReady: Boolean(contentBlocker),
+          basicRules: contentBlocker?.full === false,
           blockingEnabled: uiPrefs(saved).contentBlocking,
           fingerprint: uiPrefs(saved).fingerprintProtection && !(saved.blockerAllowlist ?? []).includes(site),
           cookieBanners: uiPrefs(saved).cookieBanners && !(saved.blockerAllowlist ?? []).includes(site),
