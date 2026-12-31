@@ -149,7 +149,6 @@ test('squelch.iss installs per user, with a fixed id, an icon, and closes a runn
   assert.match(setup, /^PrivilegesRequired=lowest$/mu);
   assert.match(setup, /^DefaultDirName=\{localappdata\}\\Programs\\\{#FolderName\}$/mu);
   assert.match(setup, /^AppId=\{\{[0-9A-F-]{36}\}$/mu);
-  assert.match(setup, /^CloseApplications=yes$/mu);
   assert.match(setup, /^AppVersion=\{#AppVersion\}$/mu);
   assert.match(setup, /^OutputBaseFilename=Squelch-Browser-Setup-\{#AppVersion\}/mu);
   assert.match(script, /fox\\assets\\squelch\.ico/u);
@@ -159,6 +158,28 @@ test('squelch.iss installs per user, with a fixed id, an icon, and closes a runn
   const ids = [...script.matchAll(/^AppId=\{\{([0-9A-F-]{36})\}$/gmu)].map((match) => match[1]);
   assert.equal(new Set(ids).size, 2);
   assert.ok(!/[^\x00-\x7f]/u.test(script), 'ASCII only, so any Inno Setup codepage reads it the same');
+});
+
+// On 31 December 2026 an update closed the program that runs GitHub's test machine: Windows' Restart
+// Manager closes everything that has one of Squelch's files open, an antivirus or a backup included.
+test('squelch.iss closes only Squelch, and changes nothing while its files are in use', () => {
+  const setup = section('Setup').join('\n');
+  assert.match(setup, /^CloseApplications=no$/mu);
+  assert.doesNotMatch(setup, /^RestartApplications=yes$/mu);
+  const part = (name) => {
+    const match = new RegExp(`^(?:function|procedure) ${name}\\b[\\s\\S]*?^end;`, 'mu').exec(script);
+    assert.ok(match, name);
+    return match[0];
+  };
+  // Only processes started from Squelch's own exe are ever ended.
+  assert.match(part('FindSquelch'), /WHERE ExecutablePath = /u);
+  assert.equal(script.match(/\.Terminate\b/gu).length, 1);
+  assert.match(part('CloseSquelch'), /FindSquelch\(ExePath\)[\s\S]*\.Terminate/u);
+  // Setup says so and stops before the first file is replaced; the uninstaller waits too.
+  const prepare = part('PrepareToInstall');
+  assert.ok(prepare.indexOf('CloseSquelch') > 0 && prepare.indexOf('CloseSquelch') < prepare.indexOf('WaitUntilFree'));
+  assert.match(prepare, /if not WaitUntilFree\(.*\) then\s+Result := /u);
+  assert.match(part('CurUninstallStepChanged'), /CurUninstallStep = usUninstall[\s\S]*CloseSquelch[\s\S]*WaitUntilFree/u);
 });
 
 test('squelch.iss ships the package without the ZIP edition\'s scripts, and has icons and an uninstaller entry', () => {

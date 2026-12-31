@@ -131,7 +131,7 @@ const go = async (ui, url) => {
 };
 const uninstall = async () => {
   const result = spawnSync(join(home, "unins000.exe"), ["/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"], { timeout: 120_000 });
-  check("it uninstalls", result.status === 0 && await until(() => !existsSync(exe), 60_000), `exit ${result.status}`);
+  check("it uninstalls", result.status === 0 && await until(() => !existsSync(exe), 90_000), `exit ${result.status}`);
   await wait(2000);
   check("nothing stays in the program folder", !existsSync(home) || !readdirSync(home).length, existsSync(home) ? readdirSync(home).slice(0, 8).join(", ") : "");
   check("the Start menu entry is gone", !existsSync(shortcut));
@@ -221,8 +221,13 @@ async function selfUpdate(file, to) {
       check("the real one downloads and passes its signature check", ready?.readyVersion === to, ready ? "" : JSON.stringify(await state()));
     }
     rmSync(licence, { force: true });
+    // Somebody else's program (an antivirus, a backup) has one of Squelch's files open for a while.
+    const reader = spawn("powershell", ["-NoProfile", "-Command", "$file = [IO.File]::Open($env:READ_THIS, 'Open', 'Read', 'Read'); Start-Sleep 15; $file.Dispose(); Start-Sleep 600"], { stdio: "ignore", env: { ...process.env, READ_THIS: join(home, "ffmpeg.dll") } });
+    await wait(3000);
     await quit();
     check("closing Squelch installs it", await until(() => existsSync(licence) && installed() === versionOf(file), 120_000, 1000), installed());
+    check("a program reading Squelch's files is not closed", reader.exitCode === null && reader.signalCode === null);
+    reader.kill();
     await until(() => !/Squelch-Browser-Setup/iu.test(spawnSync("tasklist", { encoding: "utf8" }).stdout ?? ""), 60_000, 1000);
     if (await start()) await quit();
   }

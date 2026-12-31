@@ -69,10 +69,9 @@ UninstallDisplayName={#DisplayName}
 Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
-; Close a running Squelch before its files are replaced (Windows' Restart Manager finds exactly the
-; programs holding files in the install folder), and start it again afterwards where possible.
-CloseApplications=yes
-RestartApplications=yes
+; Never Windows' Restart Manager: it closes every program that has one of Squelch's files open, such as
+; an antivirus or a backup reading them. [Code] closes Squelch, and only Squelch, and waits for the rest.
+CloseApplications=no
 #ifdef NumericVersion
 VersionInfoVersion={#NumericVersion}
 VersionInfoProductVersion={#NumericVersion}
@@ -137,52 +136,94 @@ Filename: "{app}\{#ExeName}"; Description: "{cm:LaunchProgram,{#DisplayName}}"; 
 Filename: "{app}\{#ExeName}"; Flags: nowait skipifnotsilent; Check: RelaunchRequested
 
 [Code]
-// True while a process started from ExePath is running. WMI matches the full path, so other
-// Chromium-based browsers (and a Squelch installed elsewhere) don't count. If WMI is unavailable this
-// answers False, and CloseApplications handles whatever is left.
-function SquelchRunning(ExePath: String): Boolean;
+// The processes started from ExePath. WMI matches the full path, so other Chromium-based browsers (and a
+// Squelch installed elsewhere) don't count. Raises an error if WMI is unavailable.
+function FindSquelch(ExePath: String): Variant;
 var
-  Locator, Service, Found: Variant;
+  Locator, Service: Variant;
   Escaped: String;
 begin
-  Result := False;
   Escaped := ExePath;
   StringChangeEx(Escaped, '\', '\\', True);
   StringChangeEx(Escaped, '''', '\''', True);
+  Locator := CreateOleObject('WbemScripting.SWbemLocator');
+  Service := Locator.ConnectServer('.', 'root\CIMV2');
+  Result := Service.ExecQuery('SELECT * FROM Win32_Process WHERE ExecutablePath = ''' + Escaped + '''');
+end;
+
+function SquelchRunning(ExePath: String): Boolean;
+begin
   try
-    Locator := CreateOleObject('WbemScripting.SWbemLocator');
-    Service := Locator.ConnectServer('.', 'root\CIMV2');
-    Found := Service.ExecQuery('SELECT ProcessId FROM Win32_Process WHERE ExecutablePath = ''' + Escaped + '''');
-    Result := Found.Count > 0;
+    Result := FindSquelch(ExePath).Count > 0;
   except
     Result := False;
   end;
 end;
 
 // Ask a running Squelch to quit through its normal path (--quit: saves the session, lets sync finish)
-// and wait up to 12 s for it (sync holds shutdown for up to 8 s). This runs first thing in Setup, before
-// CloseApplications (Windows' Restart Manager) gets a chance to force-close it; whatever is still open
-// after the wait is left to that old forced close.
-procedure QuitRunningSquelch;
+// and give it 12 s (sync holds shutdown for up to 8 s). One that still hangs after that is ended.
+procedure CloseSquelch(ExePath: String);
 var
-  ExePath: String;
-  ResultCode, Waited: Integer;
+  Found: Variant;
+  ResultCode, Waited, I: Integer;
 begin
-  ExePath := ExpandConstant('{localappdata}\Programs\{#FolderName}\{#ExeName}');
   if not FileExists(ExePath) then Exit;
   if not SquelchRunning(ExePath) then Exit;
-  if not Exec(ExePath, '--quit', '', SW_HIDE, ewWaitUntilTerminated, ResultCode) then Exit;
-  // The --quit launch hands the request to the running copy and returns at once; wait for that copy
-  // to go. (Windows lets a running exe be renamed, so a rename probe can't tell this.)
+  Exec(ExePath, '--quit', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  // The --quit launch hands the request to the running copy and returns at once; wait for that copy to go.
   Waited := 0;
   while (Waited < 12000) and SquelchRunning(ExePath) do
   begin
     Sleep(250);
     Waited := Waited + 250;
   end;
+  try
+    Found := FindSquelch(ExePath);
+    for I := 0 to Found.Count - 1 do
+      Found.ItemIndex(I).Terminate;
+  except
+    Log('Could not end Squelch: ' + GetExceptionMessage);
+  end;
 end;
 
-// /RELAUNCH=1 on the command line: start Squelch again after a silent install.
+// Waits until no program has one of the programs or libraries in Folder open: a Squelch process on its
+// last breath (WMI no longer shows its path by then), or an antivirus looking at the files. False if one
+// is still in use after Milliseconds. The uninstaller's own file is left out, as it may be running.
+function WaitUntilFree(Folder: String; Milliseconds: Integer): Boolean;
+var
+  Found: TFindRec;
+  Stream: TFileStream;
+  Busy, Name: String;
+  Waited: Integer;
+begin
+  Waited := 0;
+  repeat
+    Busy := '';
+    if FindFirst(Folder + '\*', Found) then
+    try
+      repeat
+        Name := Lowercase(Found.Name);
+        if (Found.Attributes and FILE_ATTRIBUTE_DIRECTORY = 0) and (Pos('unins', Name) <> 1) and
+           ((ExtractFileExt(Name) = '.exe') or (ExtractFileExt(Name) = '.dll')) then
+        try
+          Stream := TFileStream.Create(Folder + '\' + Found.Name, fmOpenReadWrite or fmShareExclusive);
+          Stream.Free;
+        except
+          Busy := Found.Name;
+        end;
+      until (Busy <> '') or not FindNext(Found);
+    finally
+      FindClose(Found);
+    end;
+    Result := Busy = '';
+    if Result then Break;
+    if Waited = 0 then Log('In use, waiting: ' + Busy);
+    Sleep(250);
+    Waited := Waited + 250;
+  until Waited >= Milliseconds;
+  if not Result then Log('Still in use: ' + Busy);
+end;
+
 function RelaunchRequested: Boolean;
 begin
   Result := ExpandConstant('{param:RELAUNCH|0}') = '1';
@@ -190,8 +231,18 @@ end;
 
 function InitializeSetup: Boolean;
 begin
-  QuitRunningSquelch;
+  CloseSquelch(ExpandConstant('{localappdata}\Programs\{#FolderName}\{#ExeName}'));
   Result := True;
+end;
+
+// The last step before files are replaced. Squelch may have been opened again while the wizard waited.
+// Stopping here leaves the installed version whole; a silent update tries again the next time.
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+begin
+  Result := '';
+  CloseSquelch(ExpandConstant('{app}\{#ExeName}'));
+  if not WaitUntilFree(ExpandConstant('{app}'), 60000) then
+    Result := 'Another program is using {#DisplayName}''s files. Nothing was changed. Close {#DisplayName}, wait a minute and try again.';
 end;
 
 #ifndef Sandbox
@@ -205,14 +256,22 @@ begin
     RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Uninstall\FoxBrowser');
   end;
 end;
+#endif
 
-// Settings, bookmarks, history and logins stay unless the person says otherwise; a silent
-// uninstall (winget, scripts) never deletes them.
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 begin
+  // A file still in use would stay behind in the program folder.
+  if CurUninstallStep = usUninstall then
+  begin
+    CloseSquelch(ExpandConstant('{app}\{#ExeName}'));
+    WaitUntilFree(ExpandConstant('{app}'), 60000);
+  end;
+#ifndef Sandbox
+  // Settings, bookmarks, history and logins stay unless the person says otherwise; a silent
+  // uninstall (winget, scripts) never deletes them.
   if (CurUninstallStep = usPostUninstall) and not UninstallSilent then
     if MsgBox('Also delete your Squelch data (settings, bookmarks, history and saved logins)?' + #13#10 +
               'Choose No to keep it, for example to reinstall later.', mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then
       DelTree(ExpandConstant('{userappdata}\Squelch Browser'), True, True, True);
-end;
 #endif
+end;
