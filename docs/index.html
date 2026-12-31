@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Squelch Browser: less noise, more film</title>
-<meta name="description" content="A free, open source Windows browser for watching films and videos without the ads, pop-ups and redirects.">
+<title>Squelch Browser: less noise, more web</title>
+<meta name="description" content="A free, open source Windows browser that keeps ads, pop-ups, trackers and redirects out of your way.">
 <link rel="icon" href="squelch-bolt.svg" type="image/svg+xml">
 <script>document.documentElement.classList.add("js")</script>
 <style>
@@ -21,7 +21,7 @@ p{margin:0}a{color:inherit;text-underline-offset:4px;text-decoration-thickness:1
 img{display:block;max-width:100%}
 .in{max-width:1480px;margin:auto;padding:clamp(72px,10vw,168px) 5vw}
 .lead{font-size:clamp(19px,1.5vw,24px);line-height:1.45;max-width:32em;margin-top:24px}
-.fine{font-size:15px;line-height:1.55;color:var(--soft)}
+.fine{font-size:16px;line-height:1.55;color:var(--soft)}
 .cut{position:relative;isolation:isolate;display:inline-block;border:0;background:none;color:var(--black);font:700 22px/1 var(--title);padding:21px 34px 22px;text-decoration:none;cursor:pointer}
 .cut::before,.cut::after{content:"";position:absolute;z-index:-2;inset:-3px;background:var(--black);clip-path:var(--cut)}
 .cut::after{z-index:-1;inset:0 1px;background:var(--sun)}.cut:hover::after{background:#ffe45c}.cut:active{translate:0 1px}
@@ -61,6 +61,7 @@ kbd{font:700 .86em/1 var(--title);padding:4px 9px 5px;border:2px solid;display:i
 table{width:100%;border-collapse:collapse;font-size:16px;margin-top:48px}th,td{text-align:left;vertical-align:top;padding:16px 28px 16px 0;border-top:2px solid var(--rule)}th{font:700 19px/1.2 var(--title);border:0}td{color:var(--soft)}td:first-child{color:var(--ink);width:40%}
 .steps{list-style:none;counter-reset:s;margin:clamp(40px,5vw,72px) 0;padding:0;display:grid;grid-template-columns:repeat(3,1fr);gap:32px 4vw}.steps li{counter-increment:s;border-top:2px solid var(--ink);padding-top:16px}.steps li::before{content:counter(s);display:block;font:700 88px/1 var(--title);font-variant-numeric:lining-nums;margin-bottom:10px}
 code{font:.86em/1.5 "Cascadia Mono",Consolas,monospace;overflow-wrap:anywhere}
+.thanks{display:grid;grid-template-columns:1fr auto;gap:32px 6vw;align-items:center}.thanks p{max-width:36em;margin-top:18px;color:var(--soft)}.thanks .cut{justify-self:start}@media(max-width:600px){.thanks{grid-template-columns:1fr}}
 .end{background:var(--sun);color:var(--black);overflow:hidden;clip-path:polygon(0 18px,31% 2px,66% 15px,100% 0,100% 100%,0 100%)}.end .in{display:grid;grid-template-columns:1.4fr 1fr;gap:40px 5vw;align-items:center;padding-block:clamp(64px,8vw,130px)}.end img{width:100%;scale:1.15}
 .end .cut{color:#f3f4e9;margin-top:36px}.end .cut::after{background:var(--black)}.end .cut:hover::after{background:#1d3b3d}.end :focus-visible{outline-color:var(--black)}
 footer{padding:28px 5vw 44px;font-size:15px;color:var(--soft)}
@@ -79,8 +80,8 @@ footer{padding:28px 5vw 44px;font-size:15px;color:var(--soft)}
     <picture><source media="(max-width:1000px)" srcset="art/poster-phone.svg" width="780" height="720"><img src="art/poster.svg" width="1440" height="900" alt="A black panther bites a yellow lightning bolt. On one side of the bolt pop-ups, ads and loud tabs pile up; on the other it is quiet." fetchpriority="high"></picture>
     <header><b>Squelch Browser</b><a href="#install">Install</a><a href="#privacy">Privacy</a><a href="https://github.com/Atticus-42/squelch-browser">Source</a></header>
     <div class="say">
-      <h1>Less noise. More film.</h1>
-      <p class="lead">Squelch is a free Windows browser for watching films and videos without the ads, pop-ups and redirects.</p>
+      <h1>Less noise. More web.</h1>
+      <p class="lead">Squelch is a free Windows browser that keeps ads, pop-ups, trackers and redirects out of your way.</p>
       <div class="go"><a class="cut" href="https://github.com/Atticus-42/squelch-browser/releases/download/v0.5.2/Squelch-Browser-Setup-0.5.2.exe">Download for Windows</a><button class="plain js-only" id="let" type="button">Let the noise in</button></div>
       <p class="fine">0.5.2 for Windows 10 and 11, 64-bit. Not code-signed yet, so <a href="#install">Windows may warn you</a>. <a href="https://github.com/Atticus-42/squelch-browser/releases/latest">ZIP and checksums</a></p>
       <p class="fine">YouTube and most video sites play. Netflix, Disney+, Prime Video and other services with copy protection (DRM) don't.</p>
@@ -89,8 +90,32 @@ footer{padding:28px 5vw 44px;font-size:15px;color:var(--soft)}
     <button class="cut" id="hush" type="button">Press Esc twice</button>
   </section>
 
-  <section class="time"><div class="in">
-    <div class="top"><h2>A little time.<br>A whole ending.</h2><p class="lead">Type “45 min” in Squelch and it lists the unfinished films with that much left. Try it here. How long have you got?</p></div>
+  <section class="band"><div class="in">
+    <h2>Held back</h2>
+    <dl class="rows">
+      <div><dt>YouTube without the ads</dt><dd>Removes ads before videos play and from the home feed, search results and sidebar. If an ad still starts, it is muted and skipped.</dd></div>
+      <div><dt>Streaming sites, minus the traps</dt><dd>Stops pop-ups and pop-unders from your first click, ad redirects, tabs that switch to an ad behind your back, invisible layers over the player, and notification prompts you never asked for.</dd></div>
+      <div><dt>Trackers and cookie banners</dt><dd>Blocking is built in, along with fingerprint protection, HTTPS-only mode and encrypted DNS.</dd></div>
+      <div><dt>Squelch this</dt><dd>Right-click anything annoying on a page and it stays hidden on that site. Undo it any time.</dd></div>
+      <div><dt>Every tab, at once</dt><dd>Press <kbd>Esc</kbd> twice and every tab goes quiet. Press Undo and they come back.</dd></div>
+    </dl>
+  </div></section>
+
+  <section><div class="in">
+    <h2>Everything a browser needs</h2>
+    <dl class="two">
+      <div><dt>Brings your tabs back</dt><dd>Recovers from the last good save, and Back still works after a restart.</dd></div>
+      <div><dt>Translates on your PC</dt><dd>Uses the same engine as Firefox. Page text is never sent anywhere.</dd></div>
+      <div><dt>Edits PDFs</dt><dd>Highlight, draw, comment, fill in forms and sign without another app.</dd></div>
+      <div><dt>Runs Chrome extensions</dt><dd>Many extensions work, though not every Chrome feature is supported.</dd></div>
+      <div><dt>Helps you focus</dt><dd>Focus sessions for when you need to keep your attention on one thing.</dd></div>
+      <div><dt>Keeps itself up to date</dt><dd>New versions download quietly and install when you close Squelch, so the web engine's security fixes reach you. Every update is checked against the project's signing key before it runs.</dd></div>
+      <div><dt>Keeps your data yours</dt><dd>History stays on your device. Backups are password-protected, and sync uses a folder you choose.</dd></div>
+    </dl>
+  </div></section>
+
+  <section class="time band"><div class="in">
+    <div class="top"><h2>A little time.<br>A whole ending.</h2><p class="lead">For when you sit down to watch: type “45 min” in Squelch and it lists the unfinished films with that much left. Try it here. How long have you got?</p></div>
     <div class="pick js-only" id="pick" role="group" aria-label="Time you have"></div>
     <p class="fine eg"><span id="count" role="status"></span> <span class="js-only">The dimmed ones take longer.</span> An example with made-up films; Squelch lists the ones you left unfinished.</p>
     <ul class="films" id="films">
@@ -105,17 +130,6 @@ footer{padding:28px 5vw 44px;font-size:15px;color:var(--soft)}
     </ul>
   </div></section>
 
-  <section class="band"><div class="in">
-    <h2>Held back</h2>
-    <dl class="rows">
-      <div><dt>YouTube without the ads</dt><dd>Removes ads before videos play and from the home feed, search results and sidebar. If an ad still starts, it is muted and skipped.</dd></div>
-      <div><dt>Streaming sites, minus the traps</dt><dd>Stops pop-ups and pop-unders from your first click, ad redirects, tabs that switch to an ad behind your back, invisible layers over the player, and notification prompts you never asked for.</dd></div>
-      <div><dt>Trackers and cookie banners</dt><dd>Blocking is built in, along with fingerprint protection, HTTPS-only mode and encrypted DNS.</dd></div>
-      <div><dt>Squelch this</dt><dd>Right-click anything annoying on a page and it stays hidden on that site. Undo it any time.</dd></div>
-      <div><dt>Every tab, at once</dt><dd>Press <kbd>Esc</kbd> twice and every tab goes quiet. Press Undo and they come back.</dd></div>
-    </dl>
-  </div></section>
-
   <section><div class="in">
     <div class="film">
       <div><h2>Only the film</h2><p class="lead">Press <kbd>F</kbd> on a video page and the video fills the window. The page, its ads and the toolbar step aside, even when the player is embedded from another site. <kbd>Esc</kbd> brings everything back.</p><p class="still js-only"><button class="cut" id="f" type="button" aria-pressed="false">Press F</button></p></div>
@@ -126,20 +140,10 @@ footer{padding:28px 5vw 44px;font-size:15px;color:var(--soft)}
     </div>
     <img class="shot" src="start-page.png" width="1920" height="1020" loading="lazy" alt="Squelch's start page: the last unfinished film with its time left and a button to resume it, and four other unfinished films">
     <dl class="three">
-      <div><dt>Picks up where you stopped</dt><dd>Long videos remember your place and offer to resume, and a new tab opens on the film you left. One switch hides film titles there when someone else can see the screen. Nothing is kept in private windows.</dd></div>
+      <div><dt>Picks up where you stopped</dt><dd>Long videos remember your place and offer to resume, and a new tab lists what you left unfinished. One switch hides those titles when someone else can see the screen. Nothing is kept in private windows.</dd></div>
       <div><dt>Knows what ends before bed</dt><dd>The Before bed page shows which unfinished films end in time.</dd></div>
       <div><dt>Gets out of the way</dt><dd>Press <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>C</kbd> and the page fills the window. Point at the top edge to bring the tabs back.</dd></div>
     </dl>
-    <details class="more"><summary>And what else a browser needs</summary>
-    <dl class="two">
-      <div><dt>Brings your tabs back</dt><dd>Recovers from the last good save, and Back still works after a restart.</dd></div>
-      <div><dt>Translates on your PC</dt><dd>Uses the same engine as Firefox. Page text is never sent anywhere.</dd></div>
-      <div><dt>Edits PDFs</dt><dd>Highlight, draw, comment, fill in forms and sign without another app.</dd></div>
-      <div><dt>Runs Chrome extensions</dt><dd>Many extensions work, though not every Chrome feature is supported.</dd></div>
-      <div><dt>Helps you focus</dt><dd>Focus sessions for when you need to keep your attention on one thing.</dd></div>
-      <div><dt>Keeps itself up to date</dt><dd>New versions download quietly and install when you close Squelch, so the web engine's security fixes reach you. Every update is checked against the project's signing key before it runs.</dd></div>
-      <div><dt>Keeps your data yours</dt><dd>History stays on your device. Backups are password-protected, and sync uses a folder you choose.</dd></div>
-    </dl></details>
   </div></section>
 
   <section id="connections" class="band"><div class="in">
@@ -189,6 +193,7 @@ footer{padding:28px 5vw 44px;font-size:15px;color:var(--soft)}
     </dl>
   </div></section>
 
+  <section id="thanks"><div class="in thanks"><div><h2>If Squelch has been useful</h2><p>It is free, with no ads and nothing held back for people who pay. If you would like to say thanks, you can leave a tip.</p></div><a class="cut" href="https://ko-fi.com/atticus2022">Support me on Ko-fi</a></div></section>
   <section class="end"><div class="in"><div><h2>Quiet until it matters.</h2><a class="cut" href="https://github.com/Atticus-42/squelch-browser/releases/download/v0.5.2/Squelch-Browser-Setup-0.5.2.exe">Download for Windows</a></div><img src="art/panther.svg" width="512" height="512" loading="lazy" alt=""></div></section>
 </main>
 <footer>Squelch Browser is free software under GPL-3.0. <a href="https://github.com/Atticus-42/squelch-browser">Source code</a> and <a href="https://github.com/Atticus-42/squelch-browser/blob/main/THIRD-PARTY-NOTICES.md">third-party notices</a>.</footer>
