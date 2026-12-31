@@ -262,6 +262,7 @@ contextBridge.exposeInMainWorld("foxSettings", Object.freeze({
   downloadUpdate: () => ipcRenderer.invoke("fox:settings:updates:download"),
   onUpdates: listener => subscribe("fox:settings:updates", listener),
   reportProblem: () => ipcRenderer.invoke("fox:settings:report-problem"),
+  openSupport: () => ipcRenderer.invoke("fox:settings:support"),
   restoreOpen: () => ipcRenderer.invoke("fox:settings:restore-open"),
   restoreUnlock: (token, password) => ipcRenderer.invoke("fox:settings:restore-unlock", { token, password }),
   restoreApply: (token, parts) => ipcRenderer.invoke("fox:settings:restore-apply", { token, parts }),

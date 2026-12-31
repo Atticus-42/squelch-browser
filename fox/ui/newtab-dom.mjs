@@ -1,7 +1,8 @@
 // Small DOM helpers for the start page. Text only ever goes in as text nodes, and styles only through
 // the style object: the page's content security policy refuses style attributes in markup.
 import { drawCover } from "./film-cover.mjs";
-import { boltShare, filmTimes, filmTitle, formatClock, formatLeft } from "./film-info.mjs";
+import { heldPlace } from "./held-place.mjs";
+import { filmTimes, filmTitle, formatClock, formatLeft } from "./film-info.mjs";
 import { hostOf } from "./newtab-data.mjs";
 
 // make(doc, "p", { class: "x", text: "…", onclick: fn, "aria-label": "…" }, child, …)
@@ -42,23 +43,19 @@ export function fullTitle(doc, owner, info) {
   return note;
 }
 
-// The cover, in colour up to the bolt and quiet after it. Decoration: the bolt stays clear of both ends,
-// and the exact place is the plain bar and the text.
+// Art is independent of progress; the held place belongs to the line below the title.
 export function cover(doc, spec, share, size) {
   const box = make(doc, "span", { class: "cut", "aria-hidden": "true" });
-  box.style.setProperty("--p", `${boltShare(share) * 100}%`);
+  box.style.backgroundColor = spec.colours[0];
   const art = drawCover(doc, { ...spec, label: "" }, size);
-  art.setAttribute("preserveAspectRatio", "xMidYMid slice");
   box.append(art);
-  // Unknown progress has no "now" to mark.
-  if (share !== null) box.append(make(doc, "span", { class: "veil" }), make(doc, "span", { class: "bolt-edge" }), make(doc, "span", { class: "bolt" }));
   if (spec.label) box.append(make(doc, "span", { class: "episode", text: spec.label }));
   return box;
 }
 
 export function progressBar(doc, share) {
-  if (share === null) return null;
+  if (typeof share !== "number" || !Number.isFinite(share)) return null;
   const fill = make(doc, "i");
   fill.style.width = `${share * 100}%`;
-  return make(doc, "span", { class: "bar", "aria-hidden": "true" }, fill);
+  return make(doc, "span", { class: "bar", "aria-hidden": "true" }, fill, heldPlace(doc, share));
 }

@@ -111,7 +111,7 @@ export async function showAppMenu(position = {}) {
         click: () => { void setAppearance("theme", theme); }
       })),
       { type: "separator" },
-      { label: "Accent color", submenu: Object.entries(ACCENTS).map(([id, accent]) => ({
+      { label: "Accent colour", submenu: Object.entries(ACCENTS).map(([id, accent]) => ({
         label: accent.name, type: "radio", checked: appearance.accent === id, click: () => { void setAppearance("accent", id); }
       })) },
       { label: "Compact layout", type: "checkbox", checked: appearance.density === "compact", click: () => { void setAppearance("density", appearance.density === "compact" ? "comfortable" : "compact"); } },

@@ -42,7 +42,7 @@ async function load() {
       const label = date.toLocaleDateString(undefined, { month: "short", day: "numeric" });
       const height = day.total / maximum * 150;
       const x = 12 + index * 59;
-      const bar = svg("rect", { x, y: 170 - height, width: 38, height });
+      const bar = svg("rect", { x, y: 170 - height, width: 38, height, ...(index === report.days.length - 1 ? { class: "today" } : {}) });
       bar.append(svg("title", {}, `${day.day}: ${format(day.total)} requests blocked`));
       bars.append(bar, svg("text", { x: x + 19, y: 192, "text-anchor": "middle" }, label), svg("text", { x: x + 19, y: 162 - height, "text-anchor": "middle", class: "value" }, format(day.total)));
       const row = element("tr", "");

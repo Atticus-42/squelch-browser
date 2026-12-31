@@ -19,10 +19,15 @@ export async function copyInstaller(projectRoot, outputPath) {
   return files;
 }
 
+// Asks for the lists uncompressed: Node's own fetch crashes the whole process (assert(!this.paused)) when a
+// server compresses a big file and then closes the connection, as easylist.to does. Squelch itself downloads
+// through Chromium, which has no such trouble.
+export const fetchList = (url, options = {}) => fetch(url, { ...options, headers: { ...options.headers, 'Accept-Encoding': 'identity' } });
+
 // Packs today's ad lists with Squelch (fox/content-blocker.mjs reads them until it has downloaded its own).
 // Without a connection a package for yourself is still good: it just starts without the missing lists. A
 // release (SQUELCH_REQUIRE_LISTS=1 in release.yml) stops instead.
-export async function addStarterLists(outputPath, { fetchImpl = fetch, required = process.env.SQUELCH_REQUIRE_LISTS === '1' } = {}) {
+export async function addStarterLists(outputPath, { fetchImpl = fetchList, required = process.env.SQUELCH_REQUIRE_LISTS === '1' } = {}) {
   const foxFolder = path.join(outputPath, 'resources', 'app', 'fox');
   if (!await stat(foxFolder).then((info) => info.isDirectory(), () => false)) return { added: [], missing: [] };
   const directory = path.join(foxFolder, 'filter-lists');

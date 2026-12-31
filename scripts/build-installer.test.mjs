@@ -165,7 +165,7 @@ test('squelch.iss installs per user, with a fixed id, an icon, and closes a runn
 test('squelch.iss closes only Squelch, and changes nothing while its files are in use', () => {
   const setup = section('Setup').join('\n');
   assert.match(setup, /^CloseApplications=no$/mu);
-  assert.doesNotMatch(setup, /^RestartApplications=yes$/mu);
+  assert.match(setup, /^RestartApplications=no$/mu);
   const part = (name) => {
     const match = new RegExp(`^(?:function|procedure) ${name}\\b[\\s\\S]*?^end;`, 'mu').exec(script);
     assert.ok(match, name);

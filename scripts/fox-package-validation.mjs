@@ -29,7 +29,7 @@ const requiredFiles = [
   path.join('resources', 'app', 'fox', 'vendor', 'pdf-lib', 'LICENSE'),
   path.join('resources', 'app', 'fox', 'vendor', 'pdfjs', 'build', 'pdf.worker.mjs'),
   path.join('resources', 'app', 'fox', 'assets', 'squelch-bolt.svg'),
-  path.join('resources', 'app', 'fox', 'assets', 'squelch.png'),
+  path.join('resources', 'app', 'fox', 'assets', 'squelch.svg'),
   path.join('resources', 'app', 'fox', 'assets', 'squelch-app.png'),
   path.join('resources', 'app', 'fox', 'assets', 'squelch.ico'),
   path.join('resources', 'app', 'LICENSE'),

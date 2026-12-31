@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { filmTitle, filmTimes, formatClock, formatLeft, formatFinish, boltShare } from "../ui/film-info.mjs";
+import { filmTitle, filmTimes, formatClock, formatLeft, formatFinish } from "../ui/film-info.mjs";
 
 const url = "https://www.streamdock.example/watch/1";
 
@@ -88,10 +88,6 @@ test("finish copy compares local calendar dates across midnight and year rollove
   assert.equal(formatFinish(new Date(2026, 0, 1, 1), new Date(2026, 0, 31, 1)), "on 1 Jan 2026 at 01:00");
   for (const date of [null, undefined, new Date(NaN), "tomorrow"]) assert.equal(formatFinish(date, now), "");
   assert.equal(formatFinish(finish, new Date(NaN)), "");
-});
-
-test("the decorative bolt stays bounded without changing true progress", () => {
-  for (const [share, expected] of [[-1, .15], [0, .15], [.4, .4], [1, .85], [2, .85], [NaN, .15], [null, .15], [Infinity, .85], [-Infinity, .15]]) assert.equal(boltShare(share), expected);
 });
 
 test("a complete wrapper drops a site name that does not match the address", () => {

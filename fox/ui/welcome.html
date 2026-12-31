@@ -10,29 +10,28 @@
     <script type="module" src="welcome.mjs"></script>
   </head>
   <body>
-    <header class="topbar"><span class="wordmark"><img src="../assets/squelch.png" alt="">Squelch</span><button id="skip-tour" type="button">Skip tour</button></header>
+    <header class="topbar"><span class="wordmark"><img src="../assets/squelch.svg" alt="">Squelch</span><button id="skip-tour" type="button">Skip tour</button></header>
     <main>
       <aside aria-label="Tour progress">
-        <p class="eyebrow">Make yourself at home</p>
-        <h1>A browser,<br>your way.</h1>
-        <p class="intro">A few small choices for a calmer everyday browse. Change any of them later in Settings.</p>
-        <ol id="steps"><li aria-current="step">Look</li><li>Bring your stuff</li><li>Privacy</li><li>Search engine</li></ol>
+        <h1>Less noise.<br>More web.</h1>
+        <p class="intro">Four quick choices and you are ready. Change any of them later in Settings.</p>
+        <ol id="steps"><li aria-current="step">Look</li><li>Bookmarks and history</li><li>Privacy</li><li>Search</li></ol>
         <progress id="progress" max="4" value="0" aria-label="Setup progress"></progress>
         <p id="step-label">Step 1 of 4</p>
       </aside>
       <div class="card">
         <section data-step="0" aria-labelledby="look-title">
-          <p class="eyebrow">01 / Look</p><h2 id="look-title" tabindex="-1">Set the mood.</h2><p>Pick a look that feels like home.</p>
+          <h2 id="look-title" tabindex="-1">Light or dark?</h2><p>System changes along with Windows.</p>
           <fieldset><legend>Appearance</legend><div class="choices" id="themes">
             <label><input type="radio" name="theme" value="light">Light</label>
             <label><input type="radio" name="theme" value="dark">Dark</label>
             <label><input type="radio" name="theme" value="system">System</label>
           </div></fieldset>
           <label class="field" for="accent">Accent colour<select id="accent"></select></label>
-          <p class="note">Your look updates as you choose.</p>
+          <p class="note">You see each choice at once.</p>
         </section>
         <section data-step="1" aria-labelledby="import-title" hidden>
-          <p class="eyebrow">02 / Bring your stuff</p><h2 id="import-title" tabindex="-1">Keep your favourites.</h2><p>Bring bookmarks and history from Chrome or Edge, or bookmarks from Firefox.</p>
+          <h2 id="import-title" tabindex="-1">Bring your bookmarks.</h2><p>Copy bookmarks and history from Chrome or Edge, or bookmarks from Firefox.</p>
           <label class="field" for="source">Import from<select id="source"></select></label>
           <p id="source-help" class="note"></p>
           <fieldset id="import-options"><legend>Bring along</legend><label class="check"><input id="import-bookmarks" type="checkbox" checked>Bookmarks</label><label class="check"><input id="import-history" type="checkbox" checked>History</label><label class="check"><input id="import-preferences" type="checkbox" checked>Preferences (page zoom)</label></fieldset>
@@ -41,7 +40,7 @@
           <p class="note">Importing copies your data. Your other browser stays as it is.</p>
         </section>
         <section data-step="2" aria-labelledby="privacy-title" hidden>
-          <p class="eyebrow">03 / Privacy</p><h2 id="privacy-title" tabindex="-1">A little more peace.</h2><p>Choose how Squelch protects your browsing.</p>
+          <h2 id="privacy-title" tabindex="-1">How strict?</h2><p>Both levels block ads and trackers. Strict also makes your PC harder to recognize.</p>
           <fieldset><legend>Protection level</legend><div class="choices privacy-choices">
             <label><input type="radio" name="privacy" value="balanced">Balanced<span>Everyday protection</span></label>
             <label><input type="radio" name="privacy" value="strict">Strict<span>Extra fingerprint protection</span></label>
@@ -57,12 +56,12 @@
           <p class="note">Strict can affect some site features. Cookie rejection depends on the site; existing site exceptions are kept. Changes apply when you next load a page.</p>
         </section>
         <section data-step="3" aria-labelledby="search-title" hidden>
-          <p class="eyebrow">04 / Search engine</p><h2 id="search-title" tabindex="-1">Follow your curiosity.</h2><p>Choose where searches from the address bar go.</p>
+          <h2 id="search-title" tabindex="-1">Who should search?</h2><p>Used when you type words in the address bar.</p>
           <label class="field" for="engine">Default search engine<select id="engine"></select></label>
-          <p class="note">Your search keywords stay just as you left them.</p>
+          <p class="note">Search keywords you already have stay as they are.</p>
         </section>
         <section data-step="4" aria-labelledby="finish-title" hidden>
-          <p class="eyebrow">Ready when you are</p><h2 id="finish-title" tabindex="-1">Room to explore.</h2><p>A few useful ways to get around.</p>
+          <h2 id="finish-title" tabindex="-1">Ready to browse.</h2><p>Keys worth knowing:</p>
           <dl id="shortcuts"></dl>
           <p class="note">For two pages side by side, open the command bar and choose Split view.</p>
           <p class="note">Netflix, Disney+, Prime Video and other services with copy protection (DRM) don't play in Squelch. YouTube and most other video sites do.</p>

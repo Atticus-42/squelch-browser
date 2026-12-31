@@ -4,6 +4,10 @@
 const ISSUE_FORM = "https://github.com/Atticus-42/squelch-browser/issues/new";
 const plain = value => (/^[\w.+-]{1,40}$/u.test(String(value ?? "")) ? String(value) : "unknown");
 
+// Where "Say thanks" (Settings > Updates) goes: the website's page with the ways to do it. It opens only when clicked,
+// and nothing about the person is added.
+export const SUPPORT_PAGE = "https://atticus-42.github.io/squelch-browser/support.html";
+
 export function problemReportUrl({ version, windows }) {
   const body = [
     "What happened?", "", "",

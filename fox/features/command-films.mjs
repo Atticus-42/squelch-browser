@@ -5,6 +5,7 @@ import { ipcMain } from "electron";
 import { ctx } from "../app-context.mjs";
 import { progressKey } from "../film-key.mjs";
 import { createOpenChoices } from "../start-page.mjs";
+import { withFilmCovers } from "../ui/film-cover.mjs";
 import { PRIVATE_WORKSPACE } from "../tabs.mjs";
 
 const choices = createOpenChoices();
@@ -40,8 +41,8 @@ export function registerCommandFilms() {
       if (win === ctx.currentWindow || win.isPrivate || win.closed) continue;
       for (const tab of win.tabManager?.getState().tabs ?? []) if (tab.url && tab.workspaceId !== PRIVATE_WORKSPACE) elsewhere.add(progressKey(tab.url));
     }
-    return ctx.watchProgress.recent(Infinity).map(({ url, title, position, duration }) =>
-      ({ url, title, position, duration, ...(elsewhere.has(url) ? { elsewhere: true } : {}) }));
+    return withFilmCovers(ctx.watchProgress.recent(Infinity).map(({ url, title, position, duration }) =>
+      ({ url, title, position, duration, ...(elsewhere.has(url) ? { elsewhere: true } : {}) })));
   });
   ipcMain.handle("fox:films:open", async (event, url) => {
     if (!ctx.fromUi(event) || typeof url !== "string" || url.length > 4096) return false;

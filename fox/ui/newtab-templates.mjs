@@ -1,14 +1,14 @@
 // The four start pages and what each shows when it has nothing to list. Each function returns the
 // elements for the stage; only the chosen one is ever called. Each part a person can reach carries a
 // data-key, so the page can put the keyboard back where it was after a redraw.
-import { coverSpecs } from "./film-cover.mjs";
+import { withFilmCovers } from "./film-cover.mjs";
 import { formatFinish } from "./film-info.mjs";
 import { bedPlan, clockLabel, hourMarks, spanLabel } from "./newtab-bed.mjs";
 import { hostOf, shortUrl, sitesOf } from "./newtab-data.mjs";
 import { cover, describe, fullTitle, make, progressBar } from "./newtab-dom.mjs";
 import { searchForm } from "./newtab-search.mjs";
 
-const logo = (doc, name = "panther") => make(doc, "img", { class: name, src: "../assets/squelch.png", alt: "", width: 512, height: 512 });
+const logo = (doc, name = "panther") => make(doc, "img", { class: name, src: "../assets/squelch.svg", alt: "", width: 526, height: 473 });
 
 // A film's link goes to its page, telling Squelch what was pressed so the player starts there. A film
 // that is already open in a tab gets that tab instead of a second copy, also when it was opened after
@@ -58,7 +58,7 @@ export function tonight(doc, data, now, does) {
     })];
   }
   const [film, ...others] = data.films;
-  const specs = coverSpecs(data.films);
+  const specs = withFilmCovers(data.films).map(film => film.cover);
   const info = describe(film, now);
   const name = make(doc, "h1", { class: "name", dir: "auto", text: info.title });
   const note = fullTitle(doc, name, info);
@@ -110,19 +110,19 @@ export function bed(doc, data, now, does) {
     return data.viewing === "shown" ? [make(doc, "section", { class: "bed" }, head)] : [noFilms(doc, data, does)];
   }
   // Picked in the films' own order, so each keeps the colours it has on the other pages.
-  const covers = coverSpecs(data.films);
+  const covers = withFilmCovers(data.films).map(film => film.cover);
   const specs = plan.rows.map(row => covers[data.films.findIndex(film => film.url === row.film.url)]);
   const lanes = make(doc, "div", { class: "lanes" });
   const axis = make(doc, "div", { class: "axis", "aria-hidden": "true" },
-    make(doc, "span", { class: "mark first", text: `Now ${clockLabel(now.getHours() * 60 + now.getMinutes())}` }),
+    at(make(doc, "span", { class: "now-line" }, make(doc, "b", { text: `Now ${clockLabel(now.getHours() * 60 + now.getMinutes())}` })), "left", 0),
     ...hourMarks(plan, now).map(({ place, label }) => at(make(doc, "span", { class: "mark", text: label }), "left", place)));
   if (!plan.late) axis.append(at(make(doc, "span", { class: "bed-line" }, make(doc, "b", { text: `Bed ${clockLabel(data.bedtime)}` })), "left", plan.line));
   lanes.append(axis, make(doc, "ul", {}, ...plan.rows.map((row, index) => {
     const info = describe(row.film, now);
     const strip = make(doc, "span", { class: row.inTime ? "strip" : "strip over", "aria-hidden": "true" });
     at(strip, "width", row.end);
-    // The cover's two papers, laid level: a slanted seam on a time axis would read as a graph.
-    [strip.style.borderBottomColor, strip.style.backgroundColor] = specs[index].colours;
+    // Two of the cover's sheets, laid level: a slanted cut on a time axis would read as a graph.
+    [strip.style.borderBottomColor, strip.style.backgroundColor] = [specs[index].colours[5], specs[index].colours[2]];
     // The part after bedtime goes quiet, exactly from the line on.
     if (!row.inTime) strip.append(at(make(doc, "span", { class: "after" }), "left", Math.min(1, plan.line / row.end)));
     const words = make(doc, "span", { class: "about" },

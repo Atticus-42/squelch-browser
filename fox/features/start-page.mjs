@@ -46,6 +46,11 @@ export function startPageData({ recent, films, continueWatching }) {
   };
 }
 
+// The start page for a page that is already open, such as one that shows an error. A private one, a link preview
+// included, gets the page that names no site from normal history.
+export const startPageFor = async contents =>
+  (ctx.isPrivatePage(contents) ? ctx.newTabPageFor(PRIVATE_WORKSPACE) : ctx.newTabPageUrl());
+
 export async function setStartPage(name, value) {
   if (!validStartPage(name, value)) return false;
   await ctx.settingsStore.update("startPage", startPage => ({ ...startPageOf({ startPage }), [name]: value }));
@@ -68,7 +73,7 @@ export async function refreshStartPages({ dropNames = false, asker = null } = {}
     for (const win of ctx.browserWindows ?? []) if (!win.closed) win.tabManager?.forgetHistory(address => pageAddress(address) === pageAddress(own));
   }
   for (const contents of allWebContents.getAllWebContents()) {
-    if (own && dropNames && isAt(contents, own) && !ctx.isPrivateTab(ctx.tabIdOfContents(contents))) {
+    if (own && dropNames && isAt(contents, own) && !ctx.isPrivatePage(contents)) {
       const hash = JSON.stringify(new URL(url).hash);
       const start = contents === asker ? `history.replaceState(null, "", ${hash})` : `location.replace(${hash}); location.reload()`;
       void contents.executeJavaScript(`${start}; 1`).catch(() => {});
@@ -78,7 +83,7 @@ export async function refreshStartPages({ dropNames = false, asker = null } = {}
 
 export function registerStartPage() {
   const fromStartPage = event => isFromPage(event, ctx.startPageUrl());
-  const isPrivate = event => ctx.isPrivateTab(ctx.tabIdOfContents(event.sender));
+  const isPrivate = event => ctx.isPrivatePage(event.sender);
   ipcMain.handle("fox:start:data", async event => {
     if (!fromStartPage(event)) return null;
     const url = await ctx.newTabPageUrl();

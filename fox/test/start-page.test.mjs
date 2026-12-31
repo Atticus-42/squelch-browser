@@ -9,15 +9,16 @@ import { matchRecent, readStart, sitesOf } from "../ui/newtab-data.mjs";
 const HALF_ELEVEN = 23 * 60 + 30;
 const film = (title, leftMinutes, extra = {}) => ({ url: `https://films.test/${encodeURIComponent(title)}`, title, position: 3600, duration: 3600 + leftMinutes * 60, ...extra });
 
-test("settings from before the start page had choices give Tonight and the ordinary bedtime", () => {
-  assert.deepEqual(startPageOf({ ui: { continueWatching: true } }), { template: "tonight", bedtime: HALF_ELEVEN, clock: true, logo: true, squelch: false });
-  assert.deepEqual(startPageOf({ startPage: { template: "wall", bedtime: 5000, clock: "no", logo: false } }), { template: "tonight", bedtime: HALF_ELEVEN, clock: true, logo: false, squelch: false });
+test("settings from before the start page had choices give Desk and the ordinary bedtime", () => {
+  assert.deepEqual(startPageOf({ ui: { continueWatching: true } }), { template: "desk", bedtime: HALF_ELEVEN, clock: true, logo: true, squelch: true });
+  assert.deepEqual(startPageOf({ startPage: { template: "wall", bedtime: 5000, clock: "no", logo: false } }), { template: "desk", bedtime: HALF_ELEVEN, clock: true, logo: false, squelch: true });
 });
 
 test("choosing a start page in Settings keeps the other choices, and an edition's own page can be taken back", () => {
   const picked = withStartChoice({ bedtime: 60, clock: false }, "desk");
   assert.deepEqual(picked, { template: "desk", bedtime: 60, clock: false, logo: true, squelch: true });
   assert.deepEqual(withStartChoice(picked, "own"), { ...picked, squelch: false });
+  assert.equal(startPageOf({ startPage: withStartChoice(picked, "own") }).squelch, false, "a page chosen in Settings stays chosen");
   assert.equal(withStartChoice(picked, "wall"), null);
 });
 
@@ -55,7 +56,7 @@ test("the page's data is checked; an address without data means ask again", () =
   assert.equal(readStart("#"), null);
   assert.equal(readStart("#%5B%5D"), null);
   const data = readStart(`#${encodeURIComponent(JSON.stringify({ watching: [film("A", 10), { url: "javascript:alert(1)" }], start: { template: "nope", bedtime: -1 }, search: "http://x/%s" }))}`);
-  assert.deepEqual([data.films.length, data.template, data.bedtime, data.search], [1, "tonight", HALF_ELEVEN, null]);
+  assert.deepEqual([data.films.length, data.template, data.bedtime, data.search], [1, "desk", HALF_ELEVEN, null]);
   // Even if films were sent by mistake, hidden wins.
   assert.equal(readStart(encodeURIComponent(JSON.stringify({ viewing: "hidden", watching: [film("A", 10)] }))).films.length, 0);
 });

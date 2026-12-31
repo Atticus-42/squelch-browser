@@ -29,7 +29,7 @@ import { ANNOYANCE_LISTS, COOKIE_LISTS, createFilterListStore, parseFilterList, 
 import { cookieMatchesSite, cookieRemovalUrl, originsForSite, siteFromUrl, SITE_STORAGES } from "./site-data.mjs";
 import { createPopupMatcher } from "./popup-rules.mjs";
 import { createBlockerLoader } from "./blocker-loader.mjs";
-import { problemReportUrl } from "./problem-report.mjs";
+import { problemReportUrl, SUPPORT_PAGE } from "./problem-report.mjs";
 import { createPageStyles } from "./page-styles.mjs";
 import { buildContextMenuTemplate } from "./context-menu.mjs";
 import { AUTO_REFRESH_CHOICES, createAutoRefresher, refreshLabel, validRefreshSeconds } from "./auto-refresh.mjs";
@@ -56,6 +56,7 @@ import { createBrowserShortcutHandler, PAGE_FIRST_COMMANDS, SHORTCUTS } from "./
 import { createSessionStore, sessionFromState } from "./session-store.mjs";
 import { createRecentlyClosed, pickReopen, shouldRememberClosedWindow } from "./recently-closed.mjs";
 import { startPageOf } from "./start-page.mjs";
+import { withFilmCovers } from "./ui/film-cover.mjs";
 import { createHiddenFilms } from "./hidden-films.mjs";
 import { createFilmMinutes } from "./film-minutes.mjs";
 import { filmTimes, filmTitle } from "./ui/film-info.mjs";
@@ -104,7 +105,7 @@ import { applySiteMute, pausedByFox, registerSound, releaseVisitedTabs, soundTab
 import { filmEscape, filmEscapeFromUi, filmState, filmTabsChanged, registerFilmMode, toggleFilmMode, wireFilmTab } from "./features/film-mode.mjs";
 import { createEscapeTap } from "./silence.mjs";
 import { registerCommandFilms, withBarChoice } from "./features/command-films.mjs";
-import { refreshStartPages, registerStartPage, startPageData, withOpenChoice } from "./features/start-page.mjs";
+import { refreshStartPages, registerStartPage, startPageData, startPageFor, withOpenChoice } from "./features/start-page.mjs";
 import { applyAccentTo, applyAppearance, paintWindows, registerAppearance, setAppearance, showAppMenu } from "./features/appearance-ui.mjs";
 
 import { focusState, startFocusService, registerFocus, interceptFocus, isFocusNavigation, quietFocusNotifications, focusCommand, refreshFocusPreferences } from "./features/focus-ui.mjs";
@@ -2024,9 +2025,10 @@ function focusAddressBar(win = currentWindow) {
 // keys typed right after Ctrl+T or right after launch. Until the person clicks into the page, goes
 // somewhere else, or a few seconds after it has loaded, focus the page takes by itself goes back to
 // the address bar. `skipFirstNavigation`: the page's own first load (a new tab) doesn't count.
+const OWN_PAGE_NAME = null;
 const NEW_TAB_PAGE = () => pathToFileURL(join(here, "ui", "newtab.html")).href;
-// Squelch's own start page. An edition that brings another page (NEW_TAB_PAGE) opens that one until this
-// one is chosen in Settings; elsewhere the two are the same.
+// Squelch's own start page. An edition that brings another page (NEW_TAB_PAGE) opens that one only once it
+// is chosen in Settings; elsewhere the two are the same.
 const START_PAGE = () => pathToFileURL(join(here, "ui", "newtab.html")).href;
 const ownNewTabPage = () => (NEW_TAB_PAGE() === START_PAGE() ? null : NEW_TAB_PAGE());
 const currentNewTabPage = () => (startPageOf(settingsStore.get()).squelch ? START_PAGE() : NEW_TAB_PAGE());
@@ -2331,7 +2333,8 @@ function restoreTabs(session) {
 
 // The Continue watching row's data: newest first, only what the page shows.
 function watchingRow() {
-  return (watchProgress?.recent(6) ?? []).map(({ url, title, position, duration }) => ({ url, title, position, duration }));
+  const films = (watchProgress?.recent(Infinity) ?? []).map(({ url, title, position, duration }) => ({ url, title, position, duration }));
+  return withFilmCovers(films).slice(0, 6);
 }
 
 // The page's address carries the recent sites, so it only needs rebuilding when history or the search
@@ -2439,8 +2442,8 @@ async function settingsState(settings = null) {
       popupAllowlist: settings.popupAllowlist ?? []
     },
     ui: uiPrefs(settings),
-    // Which start page opens in a new tab. ownPage: this edition brings one more to choose from.
-    startPage: { ...startPageOf(settings), ownPage: ownNewTabPage() !== null },
+    // Which start page opens in a new tab. ownPage: the name of one more that this edition brings, or null.
+    startPage: { ...startPageOf(settings), ownPage: OWN_PAGE_NAME },
     credentials: await (async () => {
       const list = await credentialStore.list();
       const byId = await credentialHealth();
@@ -2877,6 +2880,11 @@ function registerIpc() {
   });
   ipcMain.handle("fox:error:accept-risk", (event, token) =>
     isFromPage(event, ERROR_PAGE()) ? acceptCertificateRisk(token) : false);
+  ipcMain.handle("fox:error:start-page", event => {
+    if (!isFromPage(event, ERROR_PAGE())) return false;
+    void startPageFor(event.sender).then(url => event.sender.loadURL(url)).catch(() => {});
+    return true;
+  });
   ipcMain.handle("fox:reader:article", (event, token) => {
     if (!isFromPage(event, READER_PAGE())) return null;
     const article = readerArticles.get(token) ?? null;
@@ -3203,6 +3211,10 @@ function registerIpc() {
     ctx.tabManager.createTab(problemReportUrl({ version: app.getVersion(), windows: process.getSystemVersion() }));
     return {};
   });
+  loginSetting("fox:settings:support", () => {
+    ctx.tabManager.createTab(SUPPORT_PAGE);
+    return {};
+  });
   registerExtensions();
   registerCodingTools();
   registerVideoDownloader();
@@ -3412,6 +3424,7 @@ Object.defineProperties(ctx, {
   refreshLoginIndex: { get: () => refreshLoginIndex, configurable: true },
   quitHeld: { get: () => quitHeld, configurable: true },
   isPrivateTab: { get: () => isPrivateTab, configurable: true },
+  isPrivatePage: { get: () => isPrivatePage, configurable: true },
   extractArticle: { get: () => extractArticle, configurable: true },
   otherDeviceTabsMenu: { get: () => otherDeviceTabsMenu, configurable: true },
   readingListMenu: { get: () => readingListMenu, configurable: true },

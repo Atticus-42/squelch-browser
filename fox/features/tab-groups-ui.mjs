@@ -66,7 +66,7 @@ function showGroupMenu(groupId) {
   const members = ctx.tabManager.getState().tabs.filter(tab => tab.groupId === groupId);
   Menu.buildFromTemplate([
     { label: "Rename group…", click: () => promptGroupName(groupId) },
-    { label: "Color", submenu: GROUP_COLORS.map(color => ({
+    { label: "Colour", submenu: GROUP_COLORS.map(color => ({
       label: GROUP_COLOR_NAMES[color], type: "radio", checked: group.color === color, click: () => ctx.tabManager.updateGroup(groupId, { color })
     })) },
     { label: group.collapsed ? "Expand group" : "Collapse group", click: () => ctx.tabManager.updateGroup(groupId, { collapsed: !group.collapsed }) },

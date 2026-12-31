@@ -1,6 +1,6 @@
 /* The start page and its four templates. Colours, focus and the cut-paper main button come from theme.css.
    Nothing here animates: a new tab is finished the moment it appears. */
-:root { font: 14px/1.45 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; font-variant-numeric: lining-nums; color: var(--fox-text); }
+:root { font: 14px/1.45 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; font-variant-numeric: lining-nums; color: var(--fox-text); --fox-radius-control: 0px; }
 * { box-sizing: border-box; }
 html, body { height: 100%; margin: 0; }
 html { background: var(--fox-bg); }
@@ -25,26 +25,26 @@ button { font: inherit; color: inherit; cursor: pointer; }
 a.plain { display: inline-flex; align-items: center; }
 .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 22px; margin-top: 22px; }
 
-/* A cover: colour up to the bolt, quiet after it. --p is where the bolt stands (15% to 85%). */
-.cut { position: relative; display: block; overflow: hidden; --a: 10px; --j: 5px; --t: 5px; --k: 2px; }
+/* The paper scene is independent of the held place on the line. */
+.cut { position: relative; display: block; overflow: hidden; }
 .cut svg { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
-.cut .veil, .cut .bolt, .cut .bolt-edge { position: absolute; inset: 0; }
-.cut .veil { background: color-mix(in srgb, var(--fox-surface) 78%, transparent); clip-path: polygon(calc(var(--p) + var(--a)) 0, calc(var(--p) - var(--j)) 53%, calc(var(--p) + var(--j)) 47%, calc(var(--p) - var(--a)) 100%, 100% 100%, 100% 0); }
-.cut .bolt { background: var(--fox-orange); clip-path: polygon(calc(var(--p) + var(--a)) 0, calc(var(--p) - var(--j) - var(--t)) 55%, calc(var(--p) + var(--j) * .4) 52%, calc(var(--p) - var(--a)) 100%, calc(var(--p) + var(--j) + var(--t)) 45%, calc(var(--p) - var(--j) * .4) 48%); }
-.cut .bolt-edge { background: var(--fox-accent-edge); clip-path: polygon(calc(var(--p) + var(--a) - var(--k)) 0, calc(var(--p) - var(--j) - var(--t) - var(--k) * 1.6) 56%, calc(var(--p) + var(--j) * .4 - var(--k)) 53.2%, calc(var(--p) - var(--a) - var(--k)) 100%, calc(var(--p) - var(--a) + var(--k)) 100%, calc(var(--p) + var(--j) + var(--t) + var(--k) * 1.6) 44%, calc(var(--p) - var(--j) * .4 + var(--k)) 46.8%, calc(var(--p) + var(--a) + var(--k)) 0); }
 .cut .episode { position: absolute; right: 0; bottom: 0; padding: 1px 7px 2px; background: var(--fox-panel); color: var(--fox-text); font: 700 13px/1.4 var(--fox-display); font-variant-numeric: lining-nums; }
 /* Exact progress. */
-.bar { display: block; height: 6px; background: var(--fox-input); border: 1px solid var(--fox-control-line); }
-.bar i { display: block; height: 100%; background: var(--fox-orange); box-shadow: 1px 0 0 var(--fox-accent-edge); }
+.bar { position: relative; display: block; height: 6px; background: var(--fox-input); border: 1px solid var(--fox-control-line); }
+.bar i { display: block; height: 100%; box-sizing: border-box; background: var(--fox-orange); border-right: 1px solid var(--fox-accent-edge); }
+
+.held-place { position: absolute; top: 50%; width: 8px; height: 12px; transform: translate(-50%, -50%); fill: var(--fox-orange); stroke: var(--fox-accent-edge); stroke-width: 1.6; stroke-linejoin: round; pointer-events: none; }
+.lead > .bar { --held-half: 7px; }
+.lead > .bar .held-place { width: 14px; height: 22px; }
 
 /* The site's own title, under the shortened one. */
-.full { position: absolute; z-index: 3; left: 0; top: calc(100% + 4px); display: none; width: max-content; max-width: min(100%, 520px); padding: 6px 10px; border: 1px solid var(--fox-control-line); background: var(--fox-panel); color: var(--fox-text); font-size: 13px; font-weight: 400; line-height: 1.4; overflow-wrap: anywhere; }
+.full { position: absolute; z-index: 3; left: 0; top: calc(100% + 4px); display: none; width: max-content; max-width: min(100%, 520px); padding: 6px 10px; border: 1px solid var(--fox-control-line); background: var(--fox-panel); color: var(--fox-text); font-size: 14px; font-weight: 400; line-height: 1.4; overflow-wrap: anywhere; }
 :is(.name, .film, .lane):is(:hover, :focus-visible) + .full { display: block; }
 
 /* Tonight */
 .tonight { display: grid; grid-template-columns: minmax(0, 46fr) minmax(0, 54fr); min-height: 100%; }
 .poster { position: sticky; top: 0; height: calc(100vh - var(--dock, 53px)); clip-path: polygon(0 0, 100% 0, calc(100% - 30px) 100%, 0 100%); }
-.poster .cut { height: 100%; --a: 78px; --j: 26px; --t: 24px; --k: 5px; }
+.poster .cut { height: 100%; }
 .poster .episode { right: 48px; bottom: 26px; padding: 2px 14px 4px; font-size: 26px; }
 .story { display: flex; flex-direction: column; gap: 34px; padding: 40px 48px 32px 32px; }
 .lead { margin: auto 0; }
@@ -68,8 +68,6 @@ a.plain { display: inline-flex; align-items: center; }
 /* Nothing to list: hidden, switched off, or a new person's first page. */
 .notice { display: flex; align-items: center; justify-content: center; gap: clamp(20px, 5vw, 72px); min-height: 100%; padding: 28px 40px; }
 .panther { flex: none; width: min(38vw, 62vh, 460px); height: auto; }
-/* Where theme.css puts paper behind the panther, a large one needs more room for the tips of its bolt. */
-@media (prefers-color-scheme: dark), (forced-colors: active) { img.panther { padding: 20px; } }
 .words { max-width: 560px; }
 .words p { max-width: 46ch; margin-top: 14px; color: var(--fox-muted); font-size: 17px; }
 
@@ -86,11 +84,12 @@ a.plain { display: inline-flex; align-items: center; }
 .lanes ul { display: grid; gap: 6px; }
 .lanes li { position: relative; }
 .axis { position: absolute; inset: 0 0 0 var(--names); pointer-events: none; }
-.mark { position: absolute; top: 4px; transform: translateX(-50%); color: var(--fox-muted); font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.mark.first { left: 0; transform: none; color: var(--fox-text); font-weight: 600; }
-/* Bedtime is a straight line: the same minute on every row. */
-.bed-line { position: absolute; z-index: 2; top: 28px; bottom: 0; width: 4px; margin-left: -2px; border: solid var(--fox-accent-edge); border-width: 0 1px; background: var(--fox-orange); }
-.bed-line b { position: absolute; bottom: 100%; left: 50%; padding: 2px 4px; transform: translateX(-50%); background: var(--fox-bg); font: 700 17px/1.2 var(--fox-display); font-variant-numeric: lining-nums; white-space: nowrap; }
+.mark { position: absolute; top: 4px; transform: translateX(-50%); color: var(--fox-text); font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.now-line, .bed-line { position: absolute; z-index: 2; top: 28px; bottom: 0; width: 4px; margin-left: -2px; }
+.now-line { border: solid var(--fox-accent-edge); border-width: 0 1px; background: var(--fox-orange); }
+.bed-line { background: var(--fox-text); }
+.now-line b, .bed-line b { position: absolute; bottom: 100%; left: 50%; padding: 2px 4px; transform: translateX(-50%); background: var(--fox-bg); color: var(--fox-text); font: 700 17px/1.2 var(--fox-display); font-variant-numeric: lining-nums; white-space: nowrap; }
+.now-line b { left: 0; transform: none; font: 600 13px/1.5 "Segoe UI", sans-serif; }
 .lane { display: grid; grid-template-columns: calc(var(--names) - 0px) minmax(0, 1fr); align-items: center; width: 100%; min-height: 58px; padding: 0; border: 0; background: none; text-align: start; }
 .lane:hover { background: var(--fox-surface); }
 .lane .about { padding: 6px 20px 6px 0; }
@@ -109,7 +108,7 @@ a.plain { display: inline-flex; align-items: center; }
 .desk .side { margin-top: 12px; }
 .side ul { display: grid; gap: 12px; }
 #search { position: relative; margin-top: 18px; }
-#search input { width: 100%; height: 48px; padding: 0 16px; border: 1px solid var(--fox-control-line); border-radius: 2px; background: var(--fox-input); color: var(--fox-text); font: inherit; font-size: 16px; }
+#search input { width: 100%; height: 48px; padding: 0 16px; border: 1px solid var(--fox-control-line); border-radius: 0; background: var(--fox-input); color: var(--fox-text); font: inherit; font-size: 16px; }
 #search input::placeholder { color: var(--fox-faint); }
 #suggestions { position: absolute; z-index: 4; inset: 52px 0 auto; padding: 4px; border: 1px solid var(--fox-control-line); background: var(--fox-panel); }
 #suggestions li { display: flex; gap: 12px; padding: 8px 12px; cursor: pointer; }
@@ -120,18 +119,19 @@ a.plain { display: inline-flex; align-items: center; }
 .labels { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
 .label { position: relative; isolation: isolate; display: flex; flex-direction: column; justify-content: space-between; gap: 10px; height: 100%; min-height: 78px; padding: 10px 14px; }
 .label::before { content: ""; position: absolute; z-index: -1; inset: 0; background: var(--fox-panel); clip-path: polygon(0 2px, 100% 0, calc(100% - 4px) 100%, 3px calc(100% - 2px)); }
+.label::after { content: ""; position: absolute; z-index: -2; inset: -1px; background: var(--fox-control-line); clip-path: polygon(0 2px, 100% 0, calc(100% - 4px) 100%, 3px calc(100% - 2px)); }
 .label:hover::before { background: var(--fox-surface-hover); }
-.tone-1::before { clip-path: polygon(3px 0, calc(100% - 2px) 2px, 100% calc(100% - 2px), 0 100%); }
-.tone-2::before { clip-path: polygon(0 0, calc(100% - 4px) 1px, 100% 100%, 2px calc(100% - 3px)); }
-.tone-3::before { clip-path: polygon(2px 3px, 100% 0, calc(100% - 2px) calc(100% - 1px), 0 100%); }
+.tone-1::before, .tone-1::after { clip-path: polygon(3px 0, calc(100% - 2px) 2px, 100% calc(100% - 2px), 0 100%); }
+.tone-2::before, .tone-2::after { clip-path: polygon(0 0, calc(100% - 4px) 1px, 100% 100%, 2px calc(100% - 3px)); }
+.tone-3::before, .tone-3::after { clip-path: polygon(2px 3px, 100% 0, calc(100% - 2px) calc(100% - 1px), 0 100%); }
 .label b { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font: 700 18px/1.2 var(--fox-display); overflow-wrap: anywhere; }
-.label span { overflow: hidden; color: var(--fox-muted); font-size: 12px; white-space: nowrap; text-overflow: ellipsis; }
+.label span { overflow: hidden; color: var(--fox-text); font-size: 13px; white-space: nowrap; text-overflow: ellipsis; }
 
 /* Quiet */
 .quiet { display: flex; align-items: center; justify-content: center; gap: clamp(20px, 6vw, 96px); min-height: 100%; padding: 28px 48px; }
 .clock { font: 700 clamp(72px, 15vw, 220px)/.95 var(--fox-display); letter-spacing: -.02em; font-variant-numeric: lining-nums tabular-nums; }
 .date { margin-top: 12px; font: 700 24px/1.2 var(--fox-display); font-variant-numeric: lining-nums; }
-.quiet .panther { width: min(34vw, 60vh, 420px); }
+.quiet .panther { width: min(38vw, 68vh, 520px); }
 
 /* The dock: what is hidden on the left, which page on the right. It wraps instead of dropping anything. */
 #dock { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 20px; min-height: 53px; padding: 6px 24px; background: var(--fox-chrome); color: var(--fox-muted); }
@@ -152,7 +152,6 @@ a.plain { display: inline-flex; align-items: center; }
   h1 { font-size: clamp(30px, 4.6vw, 48px); }
   .tonight { display: block; }
   .poster { position: relative; height: clamp(72px, 17vh, 128px); clip-path: polygon(0 0, 100% 0, 100% calc(100% - 7px), 0 100%); }
-  .poster .cut { --a: 22px; --j: 9px; --t: 9px; --k: 3px; }
   .poster .episode { right: 16px; bottom: 14px; font-size: 18px; }
   .story { gap: 26px; padding: 18px 32px 24px; }
   .left { margin-top: 12px; font-size: 22px; }
@@ -184,13 +183,15 @@ a.plain { display: inline-flex; align-items: center; }
 }
 
 @media (forced-colors: active) {
+  .bar .held-place { fill: Highlight; stroke: CanvasText; forced-color-adjust: none; }
   .poster, .cut { display: none; }
   .tonight { display: block; }
   .story { padding-inline: 48px; }
   .full, .label, .bed-line { border: 1px solid ButtonText; }
   .label::before { display: none; }
   .bar, .about .bar { height: 8px; border: 1px solid CanvasText; background: Canvas; }
-  .bar i, .bed-line { background: Highlight; forced-color-adjust: none; box-shadow: none; }
+  .bar i, .now-line { background: Highlight; border-color: CanvasText; forced-color-adjust: none; box-shadow: none; }
+  .bed-line { background: CanvasText; border: 0; forced-color-adjust: none; }
   .strip { border: 1px solid CanvasText !important; background: Highlight !important; forced-color-adjust: none; }
   .after { inset: 0; }
   .after { background: Canvas; }

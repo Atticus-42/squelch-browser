@@ -34,7 +34,7 @@ async function createBundle(t) {
   for (const file of ['web/viewer.html', 'web/fox-pdf.js', 'web/fox-pagetools.mjs', 'web/fox-pagetools.css', 'web/fox-page-ops.mjs', 'build/pdf.worker.mjs']) await writeFile(path.join(appRoot, 'fox', 'vendor', 'pdfjs', ...file.split('/')), '');
   await mkdir(path.join(appRoot, 'fox', 'vendor', 'pdf-lib'), { recursive: true });
   for (const file of ['pdf-lib.esm.min.js', 'LICENSE']) await writeFile(path.join(appRoot, 'fox', 'vendor', 'pdf-lib', file), '');
-  for (const asset of ['squelch-bolt.svg', 'squelch.png', 'squelch-app.png', 'squelch.ico']) await writeFile(path.join(appRoot, 'fox', 'assets', asset), '');
+  for (const asset of ['squelch-bolt.svg', 'squelch.svg', 'squelch-app.png', 'squelch.ico']) await writeFile(path.join(appRoot, 'fox', 'assets', asset), '');
 for (const file of ['LICENSE', 'THIRD-PARTY-NOTICES.md']) await writeFile(path.join(appRoot, file), '');
   const modules = path.join(appRoot, 'node_modules');
   await mkdir(path.join(modules, 'electron-chrome-extensions', 'dist', 'esm'), { recursive: true });
@@ -70,8 +70,8 @@ await writeFile(path.join(bundlePath, 'resources', 'app', 'LICENSE'), '');
 await rm(path.join(bundlePath, 'resources', 'app', 'THIRD-PARTY-NOTICES.md'));
 await assert.rejects(validateFoxPackage(bundlePath), /THIRD-PARTY-NOTICES/i);
 await writeFile(path.join(bundlePath, 'resources', 'app', 'THIRD-PARTY-NOTICES.md'), '');
-  await rm(path.join(bundlePath, 'resources', 'app', 'fox', 'assets', 'squelch.png'));
-  await assert.rejects(validateFoxPackage(bundlePath), /squelch\.png/i);
+  await rm(path.join(bundlePath, 'resources', 'app', 'fox', 'assets', 'squelch.svg'));
+  await assert.rejects(validateFoxPackage(bundlePath), /squelch\.svg/i);
 });
 
 test('rejects dotenv files and test fixtures', async t => {

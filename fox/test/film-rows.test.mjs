@@ -11,6 +11,25 @@ import { appSource } from "./load-app.mjs";
 const film = (name, minutesLeft, extra = {}) => ({ url: `https://films.example/${name}`, title: `${name} film`, position: 7200 - minutesLeft * 60, duration: 7200, ...extra });
 const titles = result => result.rows.map(row => row.title);
 
+test("command bar held places mark exact progress; unknown lengths have no marker", async t => {
+  for (const percent of [0, 2, 50, 97, 100, null]) {
+    const ui = await mount({ films: [film("held", 1, { position: percent ?? 0, duration: percent === null ? 0 : 100 })] });
+    t.after(() => ui.window.close());
+    await ui.open();
+    const marker = ui.document.querySelector(".film-progress .held-place");
+    if (percent === null) {
+      assert.equal(marker, null);
+      assert.equal(ui.filmRows().length, 0, "unknown lengths are omitted from the command bar");
+    }
+    else {
+      assert.ok(marker, `${percent}%`);
+      assert.equal(marker.style.left, `clamp(var(--held-half, 4px), ${percent}%, calc(100% - var(--held-half, 4px)))`);
+      assert.equal(marker.getAttribute("aria-hidden"), "true");
+    }
+    assert.equal(ui.document.querySelector(".film-cover .held-place"), null);
+  }
+});
+
 test("a length is read as time, and nothing else is", () => {
   for (const [text, minutes] of [["30 min", 30], ["30min", 30], ["30m", 30], ["30 Minutes", 30], ["1 h", 60], ["1h", 60], ["2 hours", 120], ["1 h 30 min", 90], ["1h30m", 90],
     ["1.5 h", 90], ["1,5 h", 90], ["under 45 min", 45], ["less than 45 min", 45], ["up to 1 h", 60], ["< 20 min", 20], ["  30 min  ", 30], ["30 min left", 30]]) assert.equal(timeLimit(text), minutes, text);

@@ -43,7 +43,7 @@ startPageChoice.addEventListener("change", () => void window.foxSettings.setStar
 function renderStartPage(startPage) {
   document.querySelector("#start-page-row").hidden = !startPage;
   if (!startPage) return;
-  if (startPage.ownPage && !startPageChoice.querySelector('[value="own"]')) startPageChoice.prepend(new Option("This edition's own page", "own"));
+  if (startPage.ownPage && !startPageChoice.querySelector('[value="own"]')) startPageChoice.append(new Option(startPage.ownPage, "own"));
   if (document.activeElement !== startPageChoice) startPageChoice.value = startPage.ownPage && !startPage.squelch ? "own" : startPage.template;
 }
 
@@ -891,6 +891,7 @@ document.querySelector("#update-check").addEventListener("click", async () => {
 document.querySelector("#update-restart").addEventListener("click", () => { void window.foxSettings.restartToUpdate?.(); });
 document.querySelector("#update-download")?.addEventListener("click", () => { void window.foxSettings.downloadUpdate?.(); });
 document.querySelector("#report-problem").addEventListener("click", () => { void window.foxSettings.reportProblem?.(); });
+document.querySelector("#support").addEventListener("click", () => { void window.foxSettings.openSupport?.(); });
 
 /* Extensions */
 function renderExtensionList(list) {

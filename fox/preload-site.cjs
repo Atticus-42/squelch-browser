@@ -14,7 +14,8 @@ if (location.protocol === "file:" && location.pathname.endsWith("/fox/ui/focus.h
 if (location.protocol === "file:" && location.pathname.endsWith("/fox/ui/error.html")) {
   contextBridge.exposeInMainWorld("foxErrorPage", Object.freeze({
     details: token => ipcRenderer.invoke("fox:error:details", String(token).slice(0, 64)),
-    acceptRisk: token => ipcRenderer.invoke("fox:error:accept-risk", String(token).slice(0, 64))
+    acceptRisk: token => ipcRenderer.invoke("fox:error:accept-risk", String(token).slice(0, 64)),
+    startPage: () => ipcRenderer.invoke("fox:error:start-page")
   }));
 }
 

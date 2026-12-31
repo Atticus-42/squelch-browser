@@ -1,17 +1,27 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { coverSpec, coverSpecs, drawCover } from "../ui/film-cover.mjs";
+import { coverSpec, coverSpecs, drawCover, withFilmCovers } from "../ui/film-cover.mjs";
 
 const film = { title: "Paper Lanterns", url: "https://streamdock.example/watch/1" };
 const colours = spec => spec.colours.join("/");
+
+test("supplied covers keep only known art and derive text and geometry from the film", () => {
+  const [saved] = withFilmCovers([film]);
+  assert.deepEqual(withFilmCovers([saved]), [saved]);
+  for (const cover of [null, {}, { ...saved.cover, way: 7 }, { ...saved.cover, colours: ["url(x)"] }, { ...saved.cover, key: "other" }]) {
+    assert.deepEqual(withFilmCovers([{ ...film, cover }])[0].cover, coverSpec(film));
+  }
+  const changed = withFilmCovers([{ ...saved, cover: { ...saved.cover, label: "injected", title: "injected" } }])[0];
+  assert.equal(changed.cover.label, "");
+  assert.equal(changed.cover.title, film.title);
+});
 
 test("a cover depends on the cleaned title and site, not the URL path", () => {
   const spec = coverSpec(film);
   assert.deepEqual(coverSpec(film), spec);
   assert.deepEqual(coverSpec({ title: "Watch Paper Lanterns Full Movie HD - StreamDock", url: "https://www.streamdock.example/watch/2" }), spec);
   assert.notDeepEqual(coverSpec({ ...film, url: "https://other.example/" }), spec);
-  assert.ok(Number.isFinite(spec.angle));
-  assert.ok(spec.place >= .3 && spec.place <= .7);
+  assert.ok(Number.isInteger(spec.way) && spec.way >= 0 && spec.way < 6);
   assert.equal(spec.label, "");
 });
 
@@ -32,16 +42,14 @@ test("emoji-only titles get distinct covers and Unicode normalization is stable"
   assert.deepEqual(coverSpec({ ...film, title: "Café" }), coverSpec({ ...film, title: "Cafe\u0301" }));
 });
 
-test("the palette offers at least eight pairs with no yellow", () => {
+test("the reference offers twelve six-colour palettes", () => {
   const pairs = new Map(Array.from({ length: 300 }, (_, i) => coverSpec({ ...film, title: `Film ${i}` })).map(spec => [colours(spec), spec.colours]));
-  assert.ok(pairs.size >= 8);
+  assert.equal(pairs.size, 12);
   for (const pair of pairs.values()) {
-    assert.equal(pair.length, 2);
+    assert.equal(pair.length, 6);
     assert.notEqual(pair[0], pair[1]);
     for (const colour of pair) {
       assert.match(colour, /^#[0-9a-f]{6}$/i);
-      const [r, g, b] = [1, 3, 5].map(at => parseInt(colour.slice(at, at + 2), 16));
-      assert.ok(!(r > b * 1.3 && g > b * 1.3 && Math.abs(r - g) < 70), colour);
     }
   }
 });
@@ -55,20 +63,19 @@ test("lists spread neighbouring colours and preserve covers that do not collide"
   assert.deepEqual(coverSpecs([film]), [coverSpec(film)]);
   assert.deepEqual(coverSpecs([]), []);
   for (let i = 1; i < specs.length; i++) assert.notEqual(colours(specs[i]), colours(specs[i - 1]));
-  const other = films.find(item => colours(coverSpecs([film, item])[1]) === colours(coverSpec(item)));
+  const other = films.find(item => colours(coverSpecs([film, item])[1]) === colours(coverSpec(item)) && coverSpec(item).way !== coverSpec(film).way);
   assert.deepEqual(coverSpecs([film, other]), [coverSpec(film), coverSpec(other)]);
   const clash = films.find(item => item.title !== film.title && colours(coverSpec(item)) === colours(coverSpec(film)));
   const spread = coverSpecs([film, clash]);
   assert.deepEqual(spread[0], coverSpec(film));
   assert.notEqual(colours(spread[0]), colours(spread[1]));
-  assert.deepEqual({ ...spread[1], colours: null }, { ...coverSpec(clash), colours: null });
+  assert.deepEqual({ ...spread[1], colours: null, way: null }, { ...coverSpec(clash), colours: null, way: null });
 });
 
 test("six films in a row look different, and a longer list starts with the same covers", () => {
-  const hue = { "#275b64": "teal", "#386c71": "teal", "#3d5c60": "teal", "#55416d": "purple", "#603e66": "purple", "#733e50": "pink", "#754458": "pink", "#295d4e": "green", "#344e78": "blue", "#4b5270": "blue", "#254b67": "blue", "#843f38": "red" };
   const films = Array.from({ length: 40 }, (_, i) => ({ ...film, title: `Film ${i}` }));
   const specs = coverSpecs(films);
-  for (let i = 0; i + 6 <= specs.length; i++) assert.equal(new Set(specs.slice(i, i + 6).map(spec => hue[spec.colours[0]])).size, 6, `from ${i}`);
+  for (let i = 0; i + 6 <= specs.length; i++) assert.equal(new Set(specs.slice(i, i + 6).map(colours)).size, 6, `from ${i}`);
   assert.deepEqual(coverSpecs(films.slice(0, 6)), specs.slice(0, 6));
 });
 
@@ -87,30 +94,70 @@ function fakeDocument() {
   };
 }
 
-test("SVG uses only safe nodes and presentation attributes, with no letter or scene", () => {
+test("SVG scenes use only safe nodes and presentation attributes", () => {
   const spec = coverSpec({ ...film, title: "<img src=x onerror=alert(1)>", season: 2, episode: 7 });
   const svg = drawCover(fakeDocument(), spec, { width: 240, height: 135 });
   assert.equal(svg.tag, "svg");
   assert.equal(svg.attrs["aria-hidden"], "true");
   assert.equal(svg.attrs.focusable, "false");
-  assert.equal(svg.attrs.viewBox, "0 0 240 135");
+  assert.equal(svg.attrs.viewBox, "0 0 320 200");
   assert.equal(svg.attrs.width, "240");
   assert.equal(svg.attrs.height, "135");
-  assert.deepEqual(svg.children.map(node => node.tag), ["rect", "path", "text"]);
-  assert.equal(svg.children[2].textContent, "2·7");
-  assert.deepEqual(new Set(svg.children.map(node => node.attrs.fill)), new Set(spec.colours));
+  assert.ok(svg.children.slice(0, -1).every(node => node.tag === "path"));
+  assert.equal(svg.children.at(-1).textContent, "2·7");
+  assert.ok(svg.children.every(node => spec.colours.includes(node.attrs.fill)));
   assert.doesNotMatch(svg.children[1].attrs.d, /NaN|Infinity/);
-  assert.equal(svg.children[2].attrs.dir, "auto");
+  assert.equal(svg.children.at(-1).attrs.dir, "auto");
   const markup = "<script>alert(1)</script>";
-  assert.equal(drawCover(fakeDocument(), { ...spec, label: markup }).children[2].textContent, markup);
-  assert.equal(drawCover(fakeDocument(), coverSpec(film)).children.length, 2);
+  assert.equal(drawCover(fakeDocument(), { ...spec, label: markup }).children.at(-1).textContent, markup);
 });
 
 test("invalid dimensions fall back to usable finite sizes", () => {
   const spec = coverSpec(film);
   for (const value of [0, -1, NaN, Infinity, "240"]) {
     const svg = drawCover(fakeDocument(), spec, { width: value, height: value });
-    assert.equal(svg.attrs.viewBox, "0 0 320 180");
+    assert.equal(svg.attrs.viewBox, "0 0 320 200");
     assert.doesNotMatch(svg.children[1].attrs.d, /NaN|Infinity/);
+  }
+});
+
+test("all six cuts are used; distinct neighbours differ in palette and cut", () => {
+  const specs = coverSpecs(Array.from({ length: 100 }, (_, i) => ({ ...film, title: `Film ${i}` })));
+  assert.equal(new Set(specs.map(spec => spec.way)).size, 6);
+  for (let i = 1; i < specs.length; i++) {
+    assert.notEqual(specs[i].way, specs[i - 1].way);
+    assert.notDeepEqual(specs[i].colours, specs[i - 1].colours);
+  }
+});
+
+test("safe bounded scenes scale identical geometry at every size", () => {
+  for (const title of ["<script>alert(1)</script>", "🚀🌙", "", "夜の灯台", "رسالة من البحر", "x".repeat(500), "a ".repeat(250)]) {
+    const spec = coverSpec({ ...film, title });
+    const large = drawCover(fakeDocument(), spec, { width: 640, height: 720 });
+    const small = drawCover(fakeDocument(), spec, { width: 64, height: 36 });
+    const picture = svg => svg.children.map(({ tag, attrs, textContent }) => ({ tag, attrs, textContent }));
+    assert.deepEqual(picture(large), picture(small));
+    assert.equal(large.attrs.preserveAspectRatio, "xMidYMid slice");
+    assert.equal(small.attrs.preserveAspectRatio, "xMidYMid slice");
+    assert.ok(large.children.length >= 6 && large.children.length <= 11);
+    assert.ok(large.children.filter(node => node.attrs.opacity === "0.3").length <= 4);
+    for (const node of large.children) assert.doesNotMatch(JSON.stringify(node.attrs), /NaN|Infinity|<script|onerror/);
+  }
+});
+
+test("episodes reuse art when adjacent or separated in a list", () => {
+  for (const between of [[], [film]]) {
+    const specs = coverSpecs([{ ...film, title: "Soup Weather S1E4" }, ...between, { ...film, title: "Soup Weather S1E5" }]);
+    assert.deepEqual({ ...specs[0], label: "" }, { ...specs.at(-1), label: "" });
+  }
+});
+
+test("a returning series keeps its art without a palette clash beside its later episode", () => {
+  for (let count = 6; count < 40; count++) {
+    const series = { ...film, title: "Soup Weather S1E4" };
+    const films = [series, ...Array.from({ length: count }, (_, i) => ({ ...film, title: `Film ${i}` })), { ...series, title: "Soup Weather S1E5" }];
+    const specs = coverSpecs(films);
+    assert.deepEqual({ ...specs[0], label: "" }, { ...specs.at(-1), label: "" });
+    for (let i = 1; i < specs.length; i++) assert.notDeepEqual(specs[i].colours, specs[i - 1].colours);
   }
 });

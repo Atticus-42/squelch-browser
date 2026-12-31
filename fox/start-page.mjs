@@ -1,18 +1,18 @@
 // The start page's own choices (which template, when bedtime is, what Quiet shows) and the data the page
 // is given. Kept apart from main.mjs so it can be tested without a window. The page itself is ui/newtab.*.
-export const START_TEMPLATES = Object.freeze(["tonight", "bed", "desk", "quiet"]);
+export const START_TEMPLATES = Object.freeze(["desk", "tonight", "bed", "quiet"]);
 export const DEFAULT_BEDTIME = 23 * 60 + 30; // minutes after midnight
 export const FAVOURITES_SHOWN = 12;
 
 export function startPageOf(settings) {
   const saved = settings?.startPage ?? {};
   return {
-    template: START_TEMPLATES.includes(saved.template) ? saved.template : "tonight",
+    template: START_TEMPLATES.includes(saved.template) ? saved.template : "desk",
     bedtime: validStartPage("bedtime", saved.bedtime) ? saved.bedtime : DEFAULT_BEDTIME,
     clock: typeof saved.clock === "boolean" ? saved.clock : true,
     logo: typeof saved.logo === "boolean" ? saved.logo : true,
-    // Only asked in an edition that brings a new tab page of its own: true picks this start page instead.
-    squelch: saved.squelch === true
+    // Only asked in an edition that brings a new tab page of its own: false picks that page instead.
+    squelch: saved.squelch !== false
   };
 }
 

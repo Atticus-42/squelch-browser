@@ -1,7 +1,7 @@
 // Which unfinished films the command bar lists, and what each row says. Free of the DOM
 // (see test/film-rows.test.mjs).
 import { progressKey } from "../film-key.mjs";
-import { coverSpecs } from "./film-cover.mjs";
+import { withFilmCovers } from "./film-cover.mjs";
 import { filmTimes, filmTitle, formatClock, formatLeft } from "./film-info.mjs";
 import { matchesQuery } from "./palette-model.mjs";
 
@@ -24,7 +24,7 @@ export function filmHeading(query) {
 // One set of covers for the whole list, made once for each list the bar is given (not once for each key typed).
 const listCovers = new WeakMap();
 function coversOf(films) {
-  if (!listCovers.has(films)) listCovers.set(films, coverSpecs(films.map(film => film ?? {})));
+  if (!listCovers.has(films)) listCovers.set(films, withFilmCovers(films.map(film => film ?? {})).map(film => film.cover));
   return listCovers.get(films);
 }
 

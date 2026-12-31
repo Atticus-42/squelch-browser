@@ -4,6 +4,56 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { JSDOM } from "jsdom";
 import { runStartPage } from "../ui/newtab-page.mjs";
+import { coverSpecs } from "../ui/film-cover.mjs";
+import { filmRows } from "../ui/film-rows.mjs";
+import { readStart } from "../ui/newtab-data.mjs";
+
+test("returning series keep the full list's artwork on the start page and command bar", async t => {
+  const films = Array.from({ length: 50 }, (_, i) => ({
+    url: `https://films.test/${i}`, title: `Film ${i % 13} S1E${i + 1}`, position: 60, duration: 3600
+  }));
+  const specs = coverSpecs(films);
+  const decorated = films.map((film, i) => ({ ...film, cover: specs[i] }));
+  const data = readStart(encode({ watching: films }));
+  assert.equal(data.films.length, 6);
+  assert.deepEqual(data.films.map(film => film.cover), specs.slice(0, 6));
+  assert.deepEqual(filmRows({ films: decorated.slice(0, 6) }).rows.map(row => row.cover), specs.slice(0, 5));
+  const main = await readFile(new URL("../main.mjs", import.meta.url), "utf8");
+  const watchingRow = /function watchingRow\(\) \{([\s\S]*?)\n\}/u.exec(main)[1];
+  const calls = [];
+  const row = Function("watchProgress", "withFilmCovers", watchingRow)(
+    { recent: limit => { calls.push(limit); return films.slice(0, limit); } },
+    list => list.map((film, i) => ({ ...film, cover: coverSpecs(list)[i] }))
+  );
+  assert.deepEqual(calls, [Infinity]);
+  assert.deepEqual(row.map(film => film.cover), specs.slice(0, 6));
+  const { doc, win } = await open({ watching: decorated.slice(0, 6) });
+  t.after(() => win.close());
+  const { drawCover } = await import("../ui/film-cover.mjs");
+  const pictures = [...doc.querySelectorAll(".cut svg")];
+  assert.equal(pictures.length, 6);
+  for (const [i, svg] of pictures.entries()) {
+    assert.equal(svg.innerHTML, drawCover(doc, { ...specs[i], label: "" }).innerHTML);
+    assert.equal(svg.parentElement.querySelector(".episode").textContent, specs[i].label);
+  }
+});
+
+test("Before bed has a Now line even after bedtime and dims only the overrun", async t => {
+  for (const bedtime of [23 * 60, 20 * 60]) {
+    const { doc, win } = await open({ watching: FILMS, start: { template: "bed", bedtime } });
+    t.after(() => win.close());
+    assert.match(doc.querySelector(".now-line")?.textContent ?? "", /^Now 20:52/u);
+    assert.equal(doc.querySelector(".now-line").style.left, "0%");
+    if (bedtime === 23 * 60) {
+      assert.match(doc.querySelector(".bed-line").textContent, /^Bed 23:00/u);
+      const after = doc.querySelector(".after");
+      assert.ok(parseFloat(after.style.left) > 0 && parseFloat(after.style.left) < 100);
+    } else {
+      assert.equal(doc.querySelector(".bed-line"), null);
+      for (const after of doc.querySelectorAll(".after")) assert.equal(after.style.left, "0%");
+    }
+  }
+});
 
 const NOW = new Date(2026, 11, 24, 20, 52);
 const FILMS = [
@@ -14,7 +64,10 @@ const FILMS = [
 const encode = value => encodeURIComponent(JSON.stringify(value));
 const tick = () => new Promise(resolve => setImmediate(resolve));
 
-async function open(data, { hash = data ? `#${encode(data)}` : "", answers = {} } = {}) {
+// Most of these are about Tonight, so that is the page unless a test names another.
+async function open(given, { hash, answers = {} } = {}) {
+  const data = given && { ...given, start: { template: "tonight", ...given.start } };
+  hash ??= data ? `#${encode(data)}` : "";
   const html = await readFile(new URL("../ui/newtab.html", import.meta.url), "utf8");
   const dom = new JSDOM(html, { url: `https://fox.local/newtab.html${hash}`, pretendToBeVisual: true });
   const win = dom.window;
@@ -39,6 +92,41 @@ async function open(data, { hash = data ? `#${encode(data)}` : "", answers = {} 
   return { dom, win, doc: win.document, calls, page, timers, change: async (next, dropNames = false) => { current = next; changed(dropNames); const atOnce = win.document.querySelector("#stage").textContent; await tick(); return atOnce; } };
 }
 const text = doc => doc.querySelector("#stage").textContent;
+
+test("bed strips use the cover's sheets rather than its sky or light", async t => {
+  const { doc, win } = await open({ watching: FILMS, start: { template: "bed" } });
+  t.after(() => win.close());
+  const specs = coverSpecs(FILMS);
+  assert.equal(doc.querySelectorAll(".strip").length, FILMS.length);
+  for (const strip of doc.querySelectorAll(".strip")) {
+    const i = FILMS.findIndex(film => strip.closest(".lane").dataset.key === `film ${film.url}`);
+    assert.ok(i >= 0);
+    const expected = doc.createElement("span");
+    expected.style.backgroundColor = specs[i].colours[2];
+    expected.style.borderBottomColor = specs[i].colours[5];
+    assert.equal(strip.style.backgroundColor, expected.style.backgroundColor);
+    assert.equal(strip.style.borderBottomColor, expected.style.borderBottomColor);
+  }
+});
+
+test("held places mark exact progress on lines, never across art", async t => {
+  for (const percent of [0, 2, 50, 97, 100, null]) {
+    const watching = [0, 1].map(i => ({ ...FILMS[i], position: percent ?? 0, duration: percent === null ? 0 : 100 }));
+    const { doc, win } = await open({ watching });
+    t.after(() => win.close());
+    assert.equal(doc.querySelector(".cut .bolt, .cut .bolt-edge, .cut .veil, .cut .held-place"), null);
+    for (const selector of [".lead", ".also .about"]) {
+      const marker = doc.querySelector(`${selector} .bar .held-place`);
+      if (percent === null) assert.equal(marker, null);
+      else {
+        assert.ok(marker, `${selector} at ${percent}%`);
+        assert.equal(marker.style.left, `clamp(var(--held-half, 4px), ${percent}%, calc(100% - var(--held-half, 4px)))`);
+        assert.equal(marker.getAttribute("aria-hidden"), "true");
+        assert.equal(doc.querySelector(`${selector} .bar i`).style.width, `${percent}%`);
+      }
+    }
+  }
+});
 
 test("Tonight leads with the last film: cleaned title, exact bar, time left and the place to resume", async () => {
   const { doc, calls, win } = await open({ watching: FILMS });
@@ -144,7 +232,7 @@ test("hiding takes every word about the films out of the page, in every template
 
 test("hiding somewhere else clears an open page too", async () => {
   const { doc, win, change } = await open({ watching: FILMS });
-  await change({ viewing: "hidden" });
+  await change({ viewing: "hidden", start: { template: "tonight" } });
   assert.match(text(doc), /Viewing details are hidden/u);
   assert.doesNotMatch(text(doc), /Salt/u);
   win.close();

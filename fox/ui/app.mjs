@@ -5,6 +5,7 @@ import { inlineCompletion } from "../omnibox.mjs";
 import { createBoostsUi } from "./boosts.mjs";
 import { progressKey } from "../film-key.mjs";
 import { drawCover } from "./film-cover.mjs";
+import { heldPlace } from "./held-place.mjs";
 import { formatLeft } from "./film-info.mjs";
 import { filmHeading, filmRows, timeLimit } from "./film-rows.mjs";
 import { cleanRecents, emptyQueryOrder, FOCUS_COMMAND, FOCUS_MINUTES, focusChoiceIndex, GROUP_LIMITS, leadingCommandCount, matchesQuery, rankCommands, rememberCommand, stepFocusChoice } from "./palette-model.mjs";
@@ -1962,6 +1963,7 @@ const itemIdentity = item => item && JSON.stringify([item.kind, item.command ?? 
 function filmRowParts(film) {
   const cover = document.createElement("span");
   cover.className = "film-cover";
+  cover.style.backgroundColor = film.cover.colours[0];
   // The episode stands beside the title: on a cover this small it could not be read.
   cover.append(drawCover(document, { ...film.cover, label: "" }, { width: 64, height: 36 }));
   const text = document.createElement("span");
@@ -1975,7 +1977,10 @@ function filmRowParts(film) {
   bar.className = "film-progress";
   const done = document.createElement("span");
   done.style.width = `${film.share * 100}%`;
+  bar.setAttribute("aria-hidden", "true");
   bar.append(done);
+  const held = heldPlace(document, film.share);
+  if (held) bar.append(held);
   text.append(name, bar);
   const facts = document.createElement("span");
   facts.className = "film-facts";

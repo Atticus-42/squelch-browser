@@ -16,7 +16,7 @@
     </nav>
     <div id="settings-scroll">
     <main>
-      <h1><img src="../assets/squelch.png" alt=""><span id="settings-title">Look</span></h1>
+      <h1><span id="settings-title">Look</span></h1>
       <input id="settings-search" type="search" placeholder="Search settings" aria-label="Search settings" autocomplete="off">
       <p id="no-matches" role="status" hidden>No settings match your search.</p>
       <!-- Six groups, one shown at a time (settings.mjs). data-search holds the names a section's settings used to be under, so searching for those still finds them. -->
@@ -28,8 +28,8 @@
           <span id="theme-choice" class="segmented" role="group" aria-label="Theme">
             <button type="button" data-value="system">Match Windows</button><button type="button" data-value="dark">Dark</button><button type="button" data-value="light">Light</button>
           </span></div>
-        <div class="setting-row"><span class="text"><strong>Accent color</strong><small>Used for highlights, buttons, and the active tab.</small></span>
-          <span id="accent-choice" class="swatches" role="group" aria-label="Accent color"></span></div>
+        <div class="setting-row"><span class="text"><strong>Accent colour</strong><small>Used for highlights, buttons, and the active tab.</small></span>
+          <span id="accent-choice" class="swatches" role="group" aria-label="Accent colour"></span></div>
         <div class="setting-row"><span class="text"><strong>Layout density</strong><small>Compact fits more tabs and page; Comfortable is roomier for touch screens.</small></span>
           <span id="density-choice" class="segmented" role="group" aria-label="Layout density">
             <button type="button" data-value="compact">Compact</button><button type="button" data-value="comfortable">Comfortable</button>
@@ -37,7 +37,7 @@
         <div class="setting-row"><span class="text"><strong>Show bookmarks bar</strong><small><kbd>Ctrl+Shift+B</kbd> switches between Always and Only on new tabs.</small></span>
           <select id="bookmarks-bar-mode" aria-label="Show bookmarks bar"><option value="always">Always</option><option value="newtab">Only on new tabs</option><option value="never">Never</option></select></div>
         <div class="setting-row" id="start-page-row" hidden><span class="text"><strong>Start page</strong><small>What a new tab opens with. The start page itself has the same choice at the bottom.</small></span>
-          <select id="start-page" aria-label="Start page"><option value="tonight">Tonight</option><option value="bed">Before bed</option><option value="desk">Desk</option><option value="quiet">Quiet</option></select></div>
+          <select id="start-page" aria-label="Start page"><option value="desk">Desk</option><option value="tonight">Tonight</option><option value="bed">Before bed</option><option value="quiet">Quiet</option></select></div>
         <label class="toggle"><input id="pref-rounded-frame" type="checkbox"> Rounded page frame<small>Pages float in a soft frame.</small></label>
       </section>
       <section id="websites" data-search="Built-in tools Search Dark mode">
@@ -115,7 +115,7 @@
         <label class="toggle"><input id="pref-cookie-banners" type="checkbox"> Hide cookie banners<small>Like “I still don't care about cookies” (EasyList Cookie List).</small></label>
         <label class="toggle"><input id="pref-cookie-reject" type="checkbox"> Reject optional cookies first when the site allows it<small>Like Consent-O-Matic.</small></label>
         <label class="toggle"><input id="pref-clean-links" type="checkbox"> Remove tracking from links<small>Strips utm_, fbclid, gclid… and skips redirect wrappers, like ClearURLs.</small></label>
-        <p class="credits">Filter lists by EasyList and Fanboy.</p>
+        <p class="credits">Filter lists by EasyList, uBlock Origin and Fanboy.</p>
       </section>
       </div>
       <div class="settings-group" id="group-tabs" role="group" aria-labelledby="group-tabs-name" hidden>
@@ -355,6 +355,9 @@
         <h3>Something not working?</h3>
         <p>This opens a form on GitHub with your Squelch and Windows versions filled in. Nothing is sent until you submit it. You need a free GitHub account, and anyone can read the report.</p>
         <div class="row"><button id="report-problem" type="button">Report a problem</button></div>
+        <h3>If Squelch has been useful</h3>
+        <p>It is free, with nothing held back for people who pay. If it helps you, you can say thanks with GCash, Maya, your bank app or Ko-fi. The page opens in a new tab.</p>
+        <div class="row"><button id="support" type="button">Say thanks</button></div>
       </section>
       <section id="reddit">
         <h2>Reddit</h2>

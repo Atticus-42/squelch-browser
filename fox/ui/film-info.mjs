@@ -104,7 +104,3 @@ export function formatFinish(date, now = new Date()) {
   if (sameDay(date, tomorrow)) return `tomorrow at ${clock}`;
   return `on ${date.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })} at ${clock}`;
 }
-
-export function boltShare(share) {
-  return typeof share === "number" && !Number.isNaN(share) ? Math.max(.15, Math.min(.85, share)) : .15;
-}

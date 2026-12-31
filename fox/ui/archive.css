@@ -7,7 +7,7 @@
 .archive-day .actions { opacity: 1; }
 .archive-day img { width: 18px; height: 18px; object-fit: contain; }
 .archive-day .page button { display: block; width: 100%; height: auto; padding: 2px 0; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--fox-text); background: transparent; }
-.archive-day .page small { display: block; margin: 0; overflow: hidden; text-overflow: ellipsis; color: var(--fox-muted); }
+.archive-day .page small { display: block; font-size: 12px; margin: 0; overflow: hidden; text-overflow: ellipsis; color: var(--fox-muted); }
 #status { margin: 4px 6px; color: var(--fox-muted); }
 #empty { margin: 28px 6px; color: var(--fox-muted); }
 button:focus-visible, input:focus-visible { outline: 3px solid var(--fox-accent-line); outline-offset: 2px; }

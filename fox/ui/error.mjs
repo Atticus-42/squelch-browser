@@ -10,7 +10,6 @@ function show(info) {
   $("#message").textContent = info.message;
   $("#address").textContent = info.url;
   $("#hints").replaceChildren(...info.hints.map(text => Object.assign(document.createElement("li"), { textContent: text })));
-  $("#back").hidden = history.length < 2;
   if (info.searchUrl) {
     const link = $("#search");
     link.hidden = false;
@@ -60,13 +59,16 @@ function scheduleRetry() {
   tick();
 }
 
+$("#back").hidden = history.length < 2;
+$("#back").addEventListener("click", () => history.back());
+$("#start").addEventListener("click", () => globalThis.foxErrorPage?.startPage());
+
 if (!details) {
   $("#title").textContent = "This page is no longer available";
   $("#retry").hidden = true;
 } else {
   show(details);
   $("#retry").addEventListener("click", retry);
-  $("#back").addEventListener("click", () => history.back());
   $("#proceed").addEventListener("click", async () => {
     const accepted = await globalThis.foxErrorPage?.acceptRisk(location.hash.slice(1));
     if (!accepted) $("#cert-detail").textContent = "This warning can no longer be bypassed. Try again.";

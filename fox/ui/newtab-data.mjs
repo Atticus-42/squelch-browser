@@ -1,6 +1,7 @@
 // What the start page knows, read from its address (see main.mjs newTabPageUrl). DOM-free. Everything is
 // checked again here: a film's title and address come from web pages.
-export const TEMPLATES = Object.freeze([["tonight", "Tonight"], ["bed", "Before bed"], ["desk", "Desk"], ["quiet", "Quiet"]]);
+import { withFilmCovers } from "./film-cover.mjs";
+export const TEMPLATES = Object.freeze([["desk", "Desk"], ["tonight", "Tonight"], ["bed", "Before bed"], ["quiet", "Quiet"]]);
 const BEDTIME = 23 * 60 + 30;
 
 const isWeb = url => { try { return /^https?:$/u.test(new URL(url).protocol); } catch { return false; } };
@@ -17,11 +18,11 @@ export function readStart(hash) {
   return {
     private: data.private === true,
     viewing,
-    films: viewing === "shown" ? webItems(data.watching, 6) : [],
+    films: viewing === "shown" ? withFilmCovers(webItems(data.watching, Infinity)).slice(0, 6) : [],
     recent: webItems(data.recent, 100),
     favourites: webItems(data.favourites, 12),
     search: typeof data.search === "string" && /^https:\/\/[^\s]+%s/u.test(data.search) ? data.search : null,
-    template: TEMPLATES.some(([id]) => id === start.template) ? start.template : "tonight",
+    template: TEMPLATES.some(([id]) => id === start.template) ? start.template : "desk",
     bedtime: Number.isInteger(start.bedtime) && start.bedtime >= 0 && start.bedtime < 1440 ? start.bedtime : BEDTIME,
     clock: start.clock !== false,
     logo: start.logo !== false

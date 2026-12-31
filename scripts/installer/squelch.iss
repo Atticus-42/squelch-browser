@@ -72,6 +72,7 @@ WizardStyle=modern
 ; Never Windows' Restart Manager: it closes every program that has one of Squelch's files open, such as
 ; an antivirus or a backup reading them. [Code] closes Squelch, and only Squelch, and waits for the rest.
 CloseApplications=no
+RestartApplications=no
 #ifdef NumericVersion
 VersionInfoVersion={#NumericVersion}
 VersionInfoProductVersion={#NumericVersion}

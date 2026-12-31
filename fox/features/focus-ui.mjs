@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { ctx } from "../app-context.mjs";
 import { createSwitchedInterval } from "../idle-timer.mjs";
+import { startPageFor } from "./start-page.mjs";
 import { createFocusTimer, focusPreferences, focusSite, FOCUS_DURATIONS } from "../focus.mjs";
 
 let timer;
@@ -227,7 +228,7 @@ export function registerFocus() {
     let index = history.getActiveIndex() - 1;
     while (index >= 0 && (entries[index].url.startsWith(pageUrl()) || entries[index].url === record.url || timer.blockedSite(entries[index].url, preferences.sites))) index--;
     if (index >= 0) history.goToIndex(index);
-    else void ctx.newTabPageUrl().then(url => event.sender.loadURL(url)).catch(() => {});
+    else void startPageFor(event.sender).then(url => event.sender.loadURL(url)).catch(() => {});
     return true;
   });
   ipcMain.handle("fox:focus:continue", (event, token) => {

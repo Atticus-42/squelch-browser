@@ -1,9 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { randomBytes } from 'node:crypto';
 import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { createServer } from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
-import { packageFox } from './package-fox.mjs';
+import { gzipSync } from 'node:zlib';
+import { fetchList, packageFox } from './package-fox.mjs';
 
 async function createProject(t) {
   const projectRoot = await mkdtemp(path.join(os.tmpdir(), 'fox-package-test-'));
@@ -137,4 +140,22 @@ test('puts a starter copy of every ad list into the package, and says so when on
   const part = await addStarterLists(output, { required: false, fetchImpl: async (url) => { if (url.includes('easyprivacy')) throw new Error('offline'); return { ok: true, text: async () => text }; } });
   assert.deepEqual(part.missing, ['easyprivacy']);
   await assert.rejects(addStarterLists(output, { required: true, fetchImpl: async () => { throw new Error('offline'); } }), /without these ad lists/u, 'a release never ships without them');
+});
+
+test("the lists are fetched even when their server compresses and closes the connection (Node's own fetch crashes there)", async () => {
+  const text = randomBytes(300_000).toString("hex");
+  const server = createServer((request, response) => {
+    assert.equal(request.headers["accept-encoding"], "identity");
+    const zip = /gzip/u.test(request.headers["accept-encoding"] ?? "");
+    const body = zip ? gzipSync(text) : Buffer.from(text);
+    response.writeHead(200, { Connection: "close", "Content-Length": body.length, ...(zip ? { "Content-Encoding": "gzip" } : {}) });
+    response.end(body);
+  });
+  await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
+  try {
+    const response = await fetchList(`http://127.0.0.1:${server.address().port}/list.txt`, { signal: AbortSignal.timeout(5000) });
+    assert.equal(await response.text() === text, true);
+  } finally {
+    server.close();
+  }
 });

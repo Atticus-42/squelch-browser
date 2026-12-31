@@ -1,7 +1,7 @@
 :root { color: var(--fox-text); background: var(--fox-bg); font: 16px/1.6 "Segoe UI", system-ui, sans-serif; }
 body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: var(--fox-bg); }
 main { width: min(560px, calc(100vw - 64px)); padding: 60px 24px; }
-.logo { width: 48px; height: 48px; }
+.logo { width: 64px; height: auto; }
 .eyebrow { color: var(--fox-muted); margin: 32px 0 8px; font-size: 14px; }
 h1 { font-size: clamp(28px, 5vw, 40px); line-height: 1.15; font-family: var(--fox-display); font-weight: 700; margin: 0 0 20px; }
 #site { color: var(--fox-text); overflow-wrap: anywhere; }

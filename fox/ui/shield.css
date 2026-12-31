@@ -1,24 +1,26 @@
 body.manager { overflow: auto; }
 .bar { position: sticky; top: 0; z-index: 1; }
 .bar h1 { flex: 1; }
-#report { display: block; flex: none; width: min(1040px, 100%); margin: 0 auto; padding: 28px; overflow: visible; }
-.intro { max-width: 720px; margin-bottom: 24px; }
-h2 { font: 700 21px/1.2 var(--fox-display); margin: 0 0 12px; }
-.intro h2 { font-size: 30px; line-height: 1.2; }
+#report { display: block; flex: none; width: min(1160px, 100%); margin: 0; padding: 20px 28px 64px; overflow: visible; }
+.intro { max-width: 640px; margin-bottom: 36px; }
+h2 { font: 700 28px/1.1 var(--fox-display); margin: 0 0 8px; font-variant-numeric: lining-nums; }
+.intro h2 { font-size: 36px; line-height: 1; margin-bottom: 12px; }
 p { color: var(--fox-muted); line-height: 1.55; }
-.eyebrow { color: var(--fox-muted); font-weight: 600; margin: 0 0 8px; }
-#totals { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
-.panel, .total-card { border: 1px solid var(--fox-border); border-radius: var(--fox-radius-control); background: var(--fox-panel); padding: 20px; }
-.total-card h2 { color: var(--fox-muted); font-size: 14px; }
-.total-card .number { font: 700 42px/1.1 var(--fox-display); color: var(--fox-text); margin: 6px 0; font-variant-numeric: lining-nums tabular-nums; }
-.total-card dl { display: grid; grid-template-columns: 1fr auto; gap: 7px; font-size: 12px; }
-.total-card dd { margin: 0; font-variant-numeric: tabular-nums; }
-.total-card .savings { padding-top: 10px; border-top: 1px solid var(--fox-border); font-size: 12px; }
-.note { font-size: 12px; margin: 16px 0 26px; }
-.panel { margin: 18px 0; }
+#totals { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 40px; }
+.panel, .total-card { border-top: 1px solid var(--fox-control-line); padding: 16px 0 0; }
+.total-card h2 { font-size: 18px; margin: 0; }
+.total-card .number { font: 700 clamp(48px, 7vw, 84px)/1 var(--fox-display); color: var(--fox-text); margin: 14px 0 2px; font-variant-numeric: lining-nums tabular-nums; }
+.total-card dl { display: grid; grid-template-columns: 1fr auto; margin: 18px 0 0; font-size: 14px; }
+.total-card :is(dt, dd) { padding: 7px 0; border-top: 1px solid var(--fox-border); }
+.total-card dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
+.total-card .savings { margin: 0; padding-top: 10px; border-top: 1px solid var(--fox-border); font-size: 12px; }
+.note { max-width: 86ch; font-size: 14px; margin: 20px 0 48px; }
+.panel { margin: 0 0 48px; }
 #activity { width: 100%; height: auto; display: block; }
 #activity rect { fill: var(--fox-faint); }
-#activity text { fill: var(--fox-muted); font: 11px "Segoe UI", sans-serif; }
+/* Yellow is now: today's bar. */
+#activity .today { fill: var(--fox-orange); stroke: var(--fox-accent-edge); }
+#activity text { fill: var(--fox-muted); font: 12px "Segoe UI", sans-serif; }
 #activity .value { fill: var(--fox-text); }
 summary { cursor: pointer; padding: 10px 2px; color: var(--fox-text); }
 .table-scroll { overflow-x: auto; }
@@ -26,13 +28,13 @@ table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nu
 caption { text-align: left; padding: 8px; color: var(--fox-muted); }
 th, td { text-align: right; padding: 9px; border-bottom: 1px solid var(--fox-border); }
 th:first-child, td:first-child { text-align: left; }
-#domains { padding-left: 24px; }
-#domains li { padding: 8px 0; overflow-wrap: anywhere; }
+#domains { margin: 12px 0 0; padding: 0; list-style: none; columns: 2; column-gap: 40px; }
+#domains li { padding: 9px 0; border-bottom: 1px solid var(--fox-border); overflow-wrap: anywhere; break-inside: avoid; }
 #domains .domain-count { float: right; margin-left: 14px; font-variant-numeric: tabular-nums; }
 #status { color: var(--fox-warn); }
-dialog { max-width: 480px; color: var(--fox-text); background: var(--fox-panel); border: 1px solid var(--fox-control-line); border-radius: var(--fox-radius-control); padding: 24px; box-shadow: var(--fox-shadow); }
+dialog { max-width: 480px; color: var(--fox-text); background: var(--fox-panel); border: 1px solid var(--fox-control-line); border-radius: var(--fox-radius-control); padding: 24px; box-shadow: none; }
 dialog::backdrop { background: var(--fox-scrim); }
 dialog footer { display: flex; gap: 10px; justify-content: flex-end; margin-top: 20px; }
 button, summary { min-height: 32px; }
 :focus-visible { outline: 3px solid var(--fox-accent-line); outline-offset: 3px; }
-@media (max-width: 740px) { #totals { grid-template-columns: 1fr; } #report { padding: 18px; } .intro h2 { font-size: 25px; } }
+@media (max-width: 740px) { #totals { grid-template-columns: 1fr; } #report { padding: 24px 18px; } .intro h2 { font-size: 32px; } #domains { columns: 1; } }

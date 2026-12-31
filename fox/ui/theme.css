@@ -126,12 +126,6 @@
 /* Candara's own figures hang below the line; these stand on it. */
 :root :is(h1, h2, h3) { font-variant-numeric: lining-nums; }
 
-/* The panther is black, so in the dark and in high contrast it sits on a scrap of light paper
-   instead of vanishing. */
-@media (prefers-color-scheme: dark), (forced-colors: active) {
-  img[src$="squelch.png"] { forced-color-adjust: none; box-sizing: border-box; padding: 3px; background: #cfddd6; clip-path: polygon(0 3%, 97% 0, 100% 96%, 4% 100%); }
-}
-
 /* Checkboxes and radio buttons are drawn here: Windows' own have no edge once they are filled with
    yellow, which disappears on light paper. */
 input:is([type="checkbox"], [type="radio"]) {

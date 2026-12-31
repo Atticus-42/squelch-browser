@@ -2,6 +2,14 @@
 
 Vendored and packaged runtime module license texts follow. Electron distributions also include their own LICENSE and LICENSES.chromium.html.
 
+## Ad and privacy lists
+
+Squelch's installer carries a copy of these ad and privacy lists, and downloads newer copies from the same places. Each list keeps its own header with its licence.
+
+- EasyList and EasyPrivacy, by the EasyList authors (https://easylist.to/): GPL-3.0-or-later, or CC BY-SA 3.0 or later.
+- uBlock Origin's filters, privacy, badware and unbreak lists, by the uBlock Origin contributors (https://github.com/uBlockOrigin/uAssets): GPL-3.0.
+- Fanboy's Annoyance List and the EasyList Cookie List, by Fanboy and the EasyList authors (https://easylist.to/): CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/).
+
 ## fox/vendor/bergamot/LICENSE.md
 
 # Bergamot translator (vendored)
