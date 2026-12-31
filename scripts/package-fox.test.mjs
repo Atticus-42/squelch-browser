@@ -139,6 +139,10 @@ test('puts a starter copy of every ad list into the package, and says so when on
   await rm(path.join(output, 'resources', 'app', 'fox', 'filter-lists'), { recursive: true });
   const part = await addStarterLists(output, { required: false, fetchImpl: async (url) => { if (url.includes('easyprivacy')) throw new Error('offline'); return { ok: true, text: async () => text }; } });
   assert.deepEqual(part.missing, ['easyprivacy']);
+  const split = '! Title: uBlock filters\n||ads.example^\n!#include filters-2026.txt\n';
+  const noPart = { required: false, fetchImpl: async (url) => (url.endsWith('filters-2026.txt') ? { ok: false } : { ok: true, text: async () => (url.endsWith('/filters.txt') ? split : text) }) };
+  assert.deepEqual((await addStarterLists(output, noPart)).missing, ['ublock-filters+filters-2026'], 'a part of a list counts too');
+  await assert.rejects(addStarterLists(output, { ...noPart, required: true }), /ublock-filters\+filters-2026/u);
   await assert.rejects(addStarterLists(output, { required: true, fetchImpl: async () => { throw new Error('offline'); } }), /without these ad lists/u, 'a release never ships without them');
 });
 

@@ -28,6 +28,8 @@ import { bookmarksFromProfile, exportBookmarksHtml, findBrowserProfiles, history
 import { ANNOYANCE_LISTS, COOKIE_LISTS, createFilterListStore, parseFilterList, siteOf, wantedFilterLists } from "./content-blocker.mjs";
 import { cookieMatchesSite, cookieRemovalUrl, originsForSite, siteFromUrl, SITE_STORAGES } from "./site-data.mjs";
 import { createPopupMatcher } from "./popup-rules.mjs";
+import { askingFrameUrl } from "./ad-engine.mjs";
+import { buildInWorker, createAdEngineStore } from "./ad-engine-store.mjs";
 import { createBlockerLoader } from "./blocker-loader.mjs";
 import { problemReportUrl, SUPPORT_PAGE } from "./problem-report.mjs";
 import { createPageStyles } from "./page-styles.mjs";
@@ -448,22 +450,36 @@ function scheduleStatePublish() {
 
 // The saved lists are put to use first; downloads follow in the background and are swapped in.
 let blockerLoader = null;
+function useBlocker(name, blocker) {
+  if (name === "filters") {
+    contentBlocker = blocker;
+    blockerListsUpdatedAt = new Date().toISOString();
+  } else if (name === "cookies") cookieBlocker = blocker;
+  else annoyanceBlocker = blocker;
+  // Pages that opened before these lists were ready get their hiding styles now.
+  for (const win of browserWindows) {
+    for (const { view } of win.tabManager?.getTabViews() ?? []) if (view?.webContents) void pageStyles.refresh(view.webContents).catch(() => {});
+  }
+}
+// The ad lists with their full engine. "simpleAdBlocker": true in settings.json goes back to the simple rules
+// (whole hosts only) after a restart, in case the engine breaks a site.
+function createFullFilterStore() {
+  const folders = { directory: join(app.getPath("userData"), "filter-lists"), bundled: join(here, "filter-lists") };
+  const full = createAdEngineStore({
+    lists: filterListStore, directory: folders.directory, build: buildInWorker(folders),
+    onBuilt: blocker => {
+      useBlocker("filters", blocker);
+      void publishBrowserState();
+    }
+  });
+  return { ...full, load: async () => ((await settingsStore.load()).simpleAdBlocker === true ? filterListStore : full).load() };
+}
 async function loadContentBlocker({ update = false } = {}) {
   blockerLoader ??= createBlockerLoader({
-    stores: { filters: filterListStore, cookies: cookieListStore, annoyances: annoyanceListStore },
+    stores: { filters: createFullFilterStore(), cookies: cookieListStore, annoyances: annoyanceListStore },
     // Nothing is downloaded for a protection that is off (a person pressing "Update lists now" gets all).
     wanted: async () => wantedFilterLists(uiPrefs(await settingsStore.load())),
-    onLoaded: (name, blocker) => {
-      if (name === "filters") {
-        contentBlocker = blocker;
-        blockerListsUpdatedAt = new Date().toISOString();
-      } else if (name === "cookies") cookieBlocker = blocker;
-      else annoyanceBlocker = blocker;
-      // Pages that opened before these lists were ready get their hiding styles now.
-      for (const win of browserWindows) {
-        for (const { view } of win.tabManager?.getTabViews() ?? []) if (view?.webContents) void pageStyles.refresh(view.webContents).catch(() => {});
-      }
-    },
+    onLoaded: useBlocker,
     onSettled: () => publishBrowserState()
   });
   await blockerLoader.load({ update });
@@ -677,7 +693,8 @@ function setupSession(target) {
     let site = "";
     try { site = siteOf(new URL(pageUrl).hostname); } catch { /* not a web page */ }
     const request = { url: details.url, pageUrl, resourceType: details.resourceType };
-    const category = blockingOn && contentBlocker && site && !blockerAllowlist.includes(site) ? contentBlocker.categoryFor(request) : null;
+    const category = blockingOn && contentBlocker && site && !blockerAllowlist.includes(site)
+      ? contentBlocker.judge({ ...request, frameUrl: askingFrameUrl(details) }).category : null;
     const consent = cookieBannersOn && cookieBlocker && site && !blockerAllowlist.includes(site) && cookieBlocker.shouldBlock(request);
     // Fanboy's Annoyance List requests (pop-up and newsletter scripts), under the overlay blocker's switch.
     const annoyance = !category && !consent && overlayBlockerOn && annoyanceBlocker && site && !popupAllowlist.includes(site) &&
@@ -1395,7 +1412,7 @@ async function pageSheets(url) {
   const settings = await settingsStore.load();
   const prefs = uiPrefs(settings);
   const sheets = {};
-  if (prefs.contentBlocking && contentBlocker && !(settings.blockerAllowlist ?? []).includes(siteOf(host))) sheets.filters = contentBlocker.cosmeticCss(host);
+  if (prefs.contentBlocking && contentBlocker && !(settings.blockerAllowlist ?? []).includes(siteOf(host))) sheets.filters = contentBlocker.cosmeticCss(host, url);
   if (prefs.cookieBanners && cookieBlocker && !(settings.blockerAllowlist ?? []).includes(siteOf(host))) sheets.cookies = cookieBlocker.cosmeticCss(host);
   if (prefs.overlayBlocker && annoyanceBlocker && !(settings.blockerAllowlist ?? []).includes(siteOf(host)) && !(settings.popupAllowlist ?? []).includes(siteOf(host))) sheets.annoyances = annoyanceBlocker.cosmeticCss(host);
   if (prefs.youtubeHideShorts && isYouTube(url)) sheets.shorts = HIDE_SHORTS_CSS;

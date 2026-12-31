@@ -1,7 +1,9 @@
-import { mkdir, readFile, rename, stat, writeFile } from "node:fs/promises";
+import { createHash } from "node:crypto";
+import { mkdir, readFile, readdir, rename, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { getDomain } from "tldts";
 
+import { applyConditions, expandIncludes, includedFiles } from "./ad-rules-text.mjs";
 import { createPopupMatcher, parsePopupRule } from "./popup-rules.mjs";
 
 export const FILTER_LISTS = Object.freeze([
@@ -79,6 +81,10 @@ export function looksLikeFilterList(text) {
   const head = text.slice(0, 2048);
   return head.startsWith("[Adblock") || /^! (?:Title|Checksum|Version|Expires|Homepage):/mu.test(head);
 }
+
+// A file that a list pulls in often has no heading of its own, but starts with a comment and has rules.
+const looksLikeListPart = text => typeof text === "string" && text.length <= 40_000_000 && /^\s*[!\[]/u.test(text) && hasRules(text);
+const hasRules = text => /^[^!\[\s]/mu.test(text);
 
 export function emptyCosmetic() {
   return { generic: new Set(), genericExceptions: new Set(), specific: new Map(), exceptions: new Map() };
@@ -188,18 +194,19 @@ export function createCosmeticFilter(cosmetic = emptyCosmetic()) {
     size: generic.length,
     get cacheSize() { return cache.size; },
     clearCache() { cache.clear(); },
-    cssFor(hostname) {
-      const key = String(hostname ?? "").toLowerCase();
+    cssFor(hostname, { generic: withGeneric = true, specific: withSpecific = true } = {}) {
+      const host = String(hostname ?? "").toLowerCase();
+      const key = withGeneric && withSpecific ? host : `${host} ${withGeneric} ${withSpecific}`;
       const cached = cache.get(key);
       if (cached !== undefined) {
         cache.delete(key);
         cache.set(key, cached); // most recently used goes last
         return cached;
       }
-      const hosts = hostAndParents(key);
+      const hosts = hostAndParents(host);
       const excluded = new Set(hosts.flatMap(host => [...(cosmetic.exceptions.get(host) ?? [])]));
-      const specific = hosts.flatMap(host => [...(cosmetic.specific.get(host) ?? [])]).filter(selector => !excluded.has(selector));
-      const base = excluded.size ? hideRules(generic.filter(selector => !excluded.has(selector))) : genericCss;
+      const specific = withSpecific ? hosts.flatMap(host => [...(cosmetic.specific.get(host) ?? [])]).filter(selector => !excluded.has(selector)) : [];
+      const base = !withGeneric ? "" : excluded.size ? hideRules(generic.filter(selector => !excluded.has(selector))) : genericCss;
       const css = [base, hideRules(specific)].filter(Boolean).join("\n");
       if (excluded.size) {
         cache.set(key, css);
@@ -239,7 +246,7 @@ function suffixes(host) {
   return labels.map((_label, index) => labels.slice(index).join(".")).slice(0, -1);
 }
 
-export function createBlocker({ hosts = new Set(), exceptions = new Set(), hostTypes = new Map(), exceptionTypes = new Map(), cosmetic = emptyCosmetic(), trackerHosts = new Set(), popups = { blocks: [], allows: [] } } = {}) {
+export function createBlocker({ hosts = new Set(), exceptions = new Set(), hostTypes = new Map(), exceptionTypes = new Map(), cosmetic = emptyCosmetic(), trackerHosts = new Set(), popups = { blocks: [], allows: [] } } = {}, matcher = null) {
   const cosmeticFilter = createCosmeticFilter(cosmetic);
   // Blocked unless an exception on the host or a parent covers this request type.
   const listed = (candidates, bit) =>
@@ -263,7 +270,14 @@ export function createBlocker({ hosts = new Set(), exceptions = new Set(), hostT
     },
     cosmeticSize: cosmeticFilter.size,
     cosmeticCacheSize: () => cosmeticFilter.cacheSize,
-    cosmeticCss: hostname => cosmeticFilter.cssFor(hostname),
+    // With the page's address, the lists' wishes for that page count too: on some sites the general hiding
+    // rules give the ad blocker away or hide the content.
+    cosmeticCss: (hostname, pageUrl = null) => cosmeticFilter.cssFor(hostname, pageUrl ? matcher?.hidingFor(pageUrl) : undefined),
+    // "ads" or "trackers" as the category of a request to block, otherwise null. Uses the full engine when
+    // there is one, and until then the rules for whole hosts.
+    judge(request) {
+      return matcher ? matcher.judge(request) : { category: this.categoryFor(request), excepted: false };
+    },
     categoryFor(request) {
       if (!this.shouldBlock(request)) return null;
       return suffixes(new URL(request.url).hostname.toLowerCase()).some(host => trackerHosts.has(host)) ? "trackers" : "ads";
@@ -288,70 +302,126 @@ export function createBlocker({ hosts = new Set(), exceptions = new Set(), hostT
   };
 }
 
+// Everything the browser takes from the lists besides the blocking engine, as plain data that can be saved.
+//   lists: [{ text, trackers }]
+export function combineLists(lists) {
+  const combined = { hosts: new Set(), exceptions: new Set(), hostTypes: new Map(), exceptionTypes: new Map(), cosmetic: emptyCosmetic(), trackerHosts: new Set(), popups: { blocks: [], allows: [] } };
+  for (const { text, trackers = false } of lists) {
+    const parsed = parseFilterList(text);
+    for (const host of parsed.hosts) {
+      addRule(combined.hosts, combined.hostTypes, host, parsed.hostTypes.get(host) ?? ALL_TYPES);
+      if (trackers) combined.trackerHosts.add(host);
+    }
+    for (const host of parsed.exceptions) addRule(combined.exceptions, combined.exceptionTypes, host, parsed.exceptionTypes.get(host) ?? ALL_TYPES);
+    mergeCosmetic(combined.cosmetic, parsed.cosmetic);
+    combined.popups.blocks.push(...parsed.popups.blocks);
+    combined.popups.allows.push(...parsed.popups.allows);
+  }
+  return combined;
+}
+
 // Downloads and caches the filter lists; builds a blocker from whatever is cached. Each list
 // comes from its newest copy: the downloaded one, or the starter one packed with Squelch (`bundled`), which
 // protects a new PC from its first page.
 export function createFilterListStore({ directory, bundled = null, fetchImpl = fetch, now = Date.now, lists = FILTER_LISTS }) {
   const file = name => join(directory, `${name}.txt`);
+  const folders = bundled ? [directory, bundled] : [directory];
+  // uBlock's lists are split into several files; "ublock-filters+filters-2026.txt" is a part of "ublock-filters".
+  const partName = (list, part) => `${list.name}+${part.replace(/\.txt$/u, "")}`;
 
   const read = async name => {
-    const copies = await Promise.all([file(name), ...(bundled ? [join(bundled, `${name}.txt`)] : [])]
+    const copies = await Promise.all(folders.map(folder => join(folder, `${name}.txt`))
       .map(async path => ({ path, at: await stat(path).then(info => info.mtimeMs, () => -1) })));
     return readFile(copies.reduce((newest, copy) => (copy.at > newest.at ? copy : newest)).path, "utf8");
   };
 
-  // Freshness is per list, so one list that keeps failing is retried alone.
-  async function staleLists() {
-    const times = await Promise.all(lists.map(list => stat(file(list.name)).then(info => info.mtimeMs, () => 0)));
-    return lists.filter((_list, index) => now() - times[index] > REFRESH_MS);
+  // What there is to download, per list, so one list that keeps failing is retried alone: a list that is old
+  // comes with all its parts, a list that is fresh only gets the parts nobody has yet.
+  async function dueDownloads() {
+    const due = await Promise.all(lists.map(async list => {
+      const at = await stat(file(list.name)).then(info => info.mtimeMs, () => 0);
+      if (now() - at > REFRESH_MS) return { list };
+      const parts = includedFiles(await read(list.name).catch(() => ""));
+      const missing = (await Promise.all(parts.map(part => read(partName(list, part)).then(() => null, () => part)))).filter(Boolean);
+      return missing.length ? { list, parts: missing } : null;
+    }));
+    return due.filter(Boolean);
   }
 
   // The saved copy is only replaced by a complete new one; anything else leaves it alone.
-  async function download(list) {
+  // Returns the new text, or null when the server is out of reach or sent something else.
+  async function save(url, name, isValid) {
     try {
-      const response = await fetchImpl(list.url, { signal: AbortSignal.timeout(30_000) });
-      if (!response.ok) return false;
+      const response = await fetchImpl(url, { signal: AbortSignal.timeout(30_000) });
+      if (!response.ok) return null;
       const text = await response.text();
-      // A list with a heading but no rules (a cut-off or emptied file) is no better than no answer.
-      if (!looksLikeFilterList(text) || !/^[^!\[\s]/mu.test(text)) return false;
-      const temporary = `${file(list.name)}.tmp`;
+      if (!isValid(text)) return null;
+      const temporary = `${file(name)}.tmp`;
       await writeFile(temporary, text);
-      await rename(temporary, file(list.name));
-      return true;
+      await rename(temporary, file(name));
+      return text;
     } catch {
-      return false; // Offline or list unavailable.
+      return null;
     }
   }
 
+  async function download({ list, parts }) {
+    let main = null;
+    if (!parts) {
+      // A list with a heading but no rules (a cut-off or emptied file) is no better than no answer.
+      main = await save(list.url, list.name, text => looksLikeFilterList(text) && hasRules(text));
+      if (main === null) return false;
+    }
+    const saved = await Promise.all((parts ?? includedFiles(main)).map(async part => {
+      const name = partName(list, part);
+      // uBlock adds next year's file in December, with a heading and no rules yet. That is a complete answer,
+      // unless the copy we have does have rules: then it is a cut-off one.
+      const mayBeEmpty = !hasRules(await read(name).catch(() => ""));
+      return save(new URL(part, list.url).href, name, text => looksLikeListPart(text) || (mayBeEmpty && looksLikeFilterList(text)));
+    }));
+    return main !== null || saved.some(text => text !== null);
+  }
+
   return {
+    // The simple rules, from the lists' main files only: quick, because it runs on the browser's own thread.
     async load() {
-      const combined = { hosts: new Set(), exceptions: new Set(), hostTypes: new Map(), exceptionTypes: new Map(), cosmetic: emptyCosmetic(), trackerHosts: new Set(), popups: { blocks: [], allows: [] } };
-      let found = 0;
-      for (const list of lists) {
-        try {
-          const parsed = parseFilterList(await read(list.name));
-          for (const host of parsed.hosts) {
-            addRule(combined.hosts, combined.hostTypes, host, parsed.hostTypes.get(host) ?? ALL_TYPES);
-            if (TRACKER_LISTS.has(list.name)) combined.trackerHosts.add(host);
-          }
-          for (const host of parsed.exceptions) addRule(combined.exceptions, combined.exceptionTypes, host, parsed.exceptionTypes.get(host) ?? ALL_TYPES);
-          mergeCosmetic(combined.cosmetic, parsed.cosmetic);
-          combined.popups.blocks.push(...parsed.popups.blocks);
-          combined.popups.allows.push(...parsed.popups.allows);
-          found++;
-        } catch {
-          // Not downloaded yet.
-        }
-      }
-      return found ? createBlocker(combined) : null;
+      const texts = await this.texts({ parts: false });
+      return texts.length ? createBlocker(combineLists(texts)) : null;
+    },
+    // The lists as the blocking engine gets them: whole, with the parts for other browsers left out.
+    async texts({ parts: withParts = true } = {}) {
+      const found = await Promise.all(lists.map(async list => {
+        const main = await read(list.name).catch(() => null);
+        if (main === null) return null;
+        const parts = new Map(!withParts ? [] : await Promise.all(includedFiles(main).map(async part => [part, applyConditions(await read(partName(list, part)).catch(() => ""))])));
+        return { name: list.name, text: expandIncludes(applyConditions(main), parts), trackers: TRACKER_LISTS.has(list.name) };
+      }));
+      return found.filter(Boolean);
+    },
+    // Changes whenever a file behind texts() does; null while there is no list at all. Reads no contents.
+    async sourceKey() {
+      const files = (await Promise.all(folders.map(async (folder, index) => {
+        const names = (await readdir(folder).catch(() => [])).filter(name => name.endsWith(".txt") && lists.some(list => name === `${list.name}.txt` || name.startsWith(`${list.name}+`)));
+        return Promise.all(names.sort().map(name => stat(join(folder, name)).then(info => `${index}/${name}:${info.size}:${info.mtimeMs}`, () => "")));
+      }))).flat();
+      return files.length ? createHash("sha256").update(files.join("\n")).digest("hex").slice(0, 24) : null;
     },
     async needsUpdate() {
-      return (await staleLists()).length > 0;
+      return (await dueDownloads()).length > 0;
+    },
+    // Lists and parts of lists that are nowhere to be found.
+    async missing() {
+      const names = await Promise.all(lists.map(async list => {
+        const main = await read(list.name).catch(() => null);
+        if (main === null) return [list.name];
+        return Promise.all(includedFiles(main).map(part => read(partName(list, part)).then(() => null, () => partName(list, part))));
+      }));
+      return names.flat().filter(Boolean);
     },
     // Downloads the lists that are due (all of them with `force`), side by side so a slow one doesn't
     // delay the rest. Returns true when at least one was refreshed.
     async update({ force = false } = {}) {
-      const due = force ? lists : await staleLists();
+      const due = force ? lists.map(list => ({ list })) : await dueDownloads();
       if (!due.length) return false;
       await mkdir(directory, { recursive: true });
       return (await Promise.all(due.map(download))).some(Boolean);

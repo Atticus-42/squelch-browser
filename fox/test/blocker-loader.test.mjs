@@ -115,23 +115,23 @@ test("lists of a protection that is off are not downloaded", async () => {
 test("an open page gets only the styles that arrived after it, and a new page gets them all", async () => {
   let sheets = { cookies: "c{}" };
   const inserted = [];
-  const contents = { isDestroyed: () => false, getURL: () => "https://news.example/", insertCSS: async css => { inserted.push(css); } };
+  const contents = { isDestroyed: () => false, getURL: () => "https://news.example/", insertCSS: async css => `key-${inserted.push(css)}` };
   const styles = createPageStyles({ sheetsFor: async () => sheets });
   await styles.refresh(contents);
   assert.deepEqual(inserted, [], "a tab with no page yet is left alone");
   await styles.navigated(contents, "https://news.example/");
   assert.deepEqual(inserted, ["c{}"]);
-  sheets = { filters: "f{}", cookies: "c2{}" };
+  sheets = { filters: "f{}", cookies: "c{}" };
   await styles.refresh(contents);
   assert.deepEqual(inserted, ["c{}", "f{}"]);
   await styles.navigated(contents, "https://news.example/next");
-  assert.deepEqual(inserted.slice(2), ["f{}", "c2{}"]);
+  assert.deepEqual(inserted.slice(2), ["f{}", "c{}"]);
 });
 
 test("styles meant for the previous page are not added to the next one", async () => {
   const gate = deferred();
   const inserted = [];
-  const contents = { isDestroyed: () => false, getURL: () => "", insertCSS: async css => { inserted.push(css); } };
+  const contents = { isDestroyed: () => false, getURL: () => "", insertCSS: async css => `key-${inserted.push(css)}` };
   const styles = createPageStyles({ sheetsFor: async url => { if (url.endsWith("/slow")) await gate.promise; return { filters: url }; } });
   const slow = styles.navigated(contents, "https://a.example/slow");
   await styles.navigated(contents, "https://b.example/");

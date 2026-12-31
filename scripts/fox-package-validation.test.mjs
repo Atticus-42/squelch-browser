@@ -29,6 +29,9 @@ async function createBundle(t) {
   await writeFile(path.join(appRoot, 'fox', 'vendor', 'bergamot', 'worker', 'bergamot-translator-worker.wasm'), '');
   await mkdir(path.join(appRoot, 'fox', 'vendor', 'readability'), { recursive: true });
   await writeFile(path.join(appRoot, 'fox', 'vendor', 'readability', 'Readability.js'), '');
+  await writeFile(path.join(appRoot, 'fox', 'ad-engine-worker.mjs'), '');
+  await mkdir(path.join(appRoot, 'fox', 'vendor', 'adblocker'), { recursive: true });
+  for (const file of ['adblocker.mjs', 'NOTICE.txt', 'LICENSE-MPL-2.0.txt']) await writeFile(path.join(appRoot, 'fox', 'vendor', 'adblocker', file), '');
   await mkdir(path.join(appRoot, 'fox', 'vendor', 'pdfjs', 'web'), { recursive: true });
   await mkdir(path.join(appRoot, 'fox', 'vendor', 'pdfjs', 'build'), { recursive: true });
   for (const file of ['web/viewer.html', 'web/fox-pdf.js', 'web/fox-pagetools.mjs', 'web/fox-pagetools.css', 'web/fox-page-ops.mjs', 'build/pdf.worker.mjs']) await writeFile(path.join(appRoot, 'fox', 'vendor', 'pdfjs', ...file.split('/')), '');

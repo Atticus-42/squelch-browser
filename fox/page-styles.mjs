@@ -1,33 +1,52 @@
-// Which hiding styles each open document already has. Styles are attached to a document, so a new page
-// needs all of them, and a page that opened before its filter lists were ready needs the missing ones.
+// Which hiding styles each open document has. Styles are attached to a document, so a new page needs all of
+// them, a page that opened before its filter lists were ready needs the missing ones, and newer lists replace
+// what older ones hid.
 //   sheetsFor(url): { name: css } for a page, empty values for the ones that don't apply (async)
-export function createPageStyles({ sheetsFor }) {
-  const documents = new WeakMap(); // webContents -> names of the sheets its current document has
+import { createHash } from "node:crypto";
 
-  async function add(contents, url, have) {
-    if (contents.isDestroyed() || !/^https?:/u.test(url)) return;
+// Sheets can be over a megabyte, so a document only remembers which one it has.
+const nameOf = css => (css ? createHash("sha1").update(css).digest("base64") : "");
+
+export function createPageStyles({ sheetsFor }) {
+  const documents = new WeakMap(); // webContents -> { sheets: name -> { is, key }, work } for its current document
+
+  async function apply(contents, url, page) {
+    const current = () => !contents.isDestroyed() && documents.get(contents) === page;
+    if (!current() || !/^https?:/u.test(url)) return;
     const sheets = await sheetsFor(url);
-    // The tab may have moved on while the settings were read; its new page is handled by its own call.
-    if (contents.isDestroyed() || documents.get(contents) !== have) return;
     for (const [name, css] of Object.entries(sheets)) {
-      if (!css || have.has(name)) continue;
-      have.add(name);
-      await contents.insertCSS(css, { cssOrigin: "user" }).catch(() => {});
-      if (contents.isDestroyed() || documents.get(contents) !== have) return;
+      // The tab may have moved on meanwhile; its new page is handled by its own call.
+      if (!current()) return;
+      const had = page.sheets.get(name);
+      const is = nameOf(css);
+      if ((had?.is ?? "") === is) continue;
+      // The new sheet first, so nothing hidden by both shows up in between.
+      const key = css ? await contents.insertCSS(css, { cssOrigin: "user" }).catch(() => null) : null;
+      if (!current()) return;
+      if (css && !key) continue; // not added: what was there stays, and the next refresh tries again
+      page.sheets.set(name, { is, key });
+      if (had?.key) await contents.removeInsertedCSS(had.key).catch(() => {});
     }
+  }
+
+  // One change at a time per document, or two could both add the same sheet.
+  function queue(contents, url, page) {
+    const job = page.work.then(() => apply(contents, url, page));
+    page.work = job.catch(() => {});
+    return job;
   }
 
   return {
     // The tab shows a new document.
     navigated(contents, url) {
-      const have = new Set();
-      documents.set(contents, have);
-      return add(contents, url, have);
+      const page = { sheets: new Map(), work: Promise.resolve() };
+      documents.set(contents, page);
+      return queue(contents, url, page);
     },
-    // More lists are ready: a page that is already open gets only what it doesn't have yet.
+    // The lists have changed: a page that is already open gets the difference.
     async refresh(contents) {
-      const have = documents.get(contents);
-      if (have && !contents.isDestroyed()) await add(contents, contents.getURL(), have);
+      const page = documents.get(contents);
+      if (page && !contents.isDestroyed()) await queue(contents, contents.getURL(), page);
     }
   };
 }

@@ -32,10 +32,10 @@ export async function addStarterLists(outputPath, { fetchImpl = fetchList, requi
   if (!await stat(foxFolder).then((info) => info.isDirectory(), () => false)) return { added: [], missing: [] };
   const directory = path.join(foxFolder, 'filter-lists');
   const lists = [...FILTER_LISTS, ...COOKIE_LISTS, ...ANNOYANCE_LISTS];
-  await createFilterListStore({ directory, lists, fetchImpl }).update({ force: true });
-  const saved = new Set(await readdir(directory));
-  const has = (list) => saved.has(`${list.name}.txt`);
-  const missing = lists.filter((list) => !has(list)).map((list) => list.name);
+  const store = createFilterListStore({ directory, lists, fetchImpl });
+  await store.update({ force: true });
+  const missing = await store.missing();
+  const has = (list) => !missing.includes(list.name);
   if (required && missing.length) throw new Error(`Packed without these ad lists: ${missing.join(', ')}`);
   return { added: lists.filter(has).map((list) => list.name), missing };
 }

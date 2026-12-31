@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -246,4 +246,87 @@ test("filter lists are downloaded only while a protection that uses them is on",
   assert.deepEqual(wantedFilterLists({ ...off, cookieBanners: true }), { filters: false, cookies: true, annoyances: false });
   assert.deepEqual(wantedFilterLists({ ...off, overlayBlocker: true }), { filters: false, cookies: false, annoyances: true });
   assert.deepEqual(wantedFilterLists({ ...off, popupBlocker: true }), { filters: true, cookies: true, annoyances: true }, "pop-up rules live in all three lists");
+});
+
+// A list like uBlock's: a main file that pulls in others lying next to it.
+async function partedStore(t, bodies, { bundled = null, directory = null } = {}) {
+  const folder = directory ?? await mkdtemp(join(tmpdir(), "fox-lists-"));
+  if (!directory) t.after(() => rm(folder, { recursive: true, force: true }));
+  const asked = [];
+  const store = createFilterListStore({
+    directory: folder, bundled, lists: [{ name: "ub", url: "https://lists.example/f/filters.txt" }],
+    fetchImpl: async url => {
+      asked.push(url);
+      return { ok: url in bodies, text: async () => bodies[url] ?? "" };
+    }
+  });
+  return { store, asked, folder };
+}
+const MAIN = "! Title: main\n||main.example^\n!#include one.txt\n!#if env_mobile\n!#include mobile.txt\n!#endif\n!#include two.txt\n||end.example^\n";
+const PARTED = {
+  "https://lists.example/f/filters.txt": MAIN,
+  "https://lists.example/f/one.txt": "! Title: one\n||one.example^\n!#if env_firefox\n||firefox.example^\n!#endif\n",
+  "https://lists.example/f/two.txt": "! Title: two\n||two.example^\n"
+};
+
+test("downloads the files a list is split into and reads them in their place", async t => {
+  const { store, asked } = await partedStore(t, PARTED);
+  assert.equal(await store.update(), true);
+  assert.deepEqual(asked.sort(), Object.keys(PARTED).sort(), "nothing for phones is fetched");
+  const [{ text, trackers }] = await store.texts();
+  assert.equal(trackers, false);
+  assert.deepEqual(text.split("\n").filter(line => line && !line.startsWith("!")), ["||main.example^", "||one.example^", "||two.example^", "||end.example^"]);
+  assert.equal(await store.needsUpdate(), false);
+  assert.equal((await store.load()).size, 2, "the simple rules come from the main file, which is quick to read");
+});
+
+test("a missing part keeps the rest working and is fetched again", async t => {
+  const { "https://lists.example/f/two.txt": two, ...without } = PARTED;
+  const first = await partedStore(t, without);
+  assert.equal(await first.store.update(), true);
+  assert.match((await first.store.texts())[0].text, /one\.example[^]*end\.example/u);
+  assert.equal(await first.store.needsUpdate(), true);
+  const later = await partedStore(t, PARTED, { directory: first.folder });
+  assert.equal(await later.store.update(), true);
+  assert.match((await later.store.texts())[0].text, /two\.example/u);
+  assert.equal(await later.store.needsUpdate(), false);
+});
+
+test("a new part that has no rules yet counts as there, but never replaces one that has rules", async t => {
+  const empty = "! Title: uBlock filters (2027)\n! New filters from January 2027 to ->\n\n";
+  const first = await partedStore(t, { ...PARTED, "https://lists.example/f/two.txt": empty });
+  assert.equal(await first.store.update(), true);
+  assert.deepEqual((await first.store.missing()).flat().filter(Boolean), []);
+  assert.equal(await first.store.needsUpdate(), false, "it isn't asked for again and again");
+  const later = await partedStore(t, { ...PARTED, "https://lists.example/f/one.txt": "! Title: one\n" }, { directory: first.folder });
+  await later.store.update({ force: true });
+  assert.match((await later.store.texts())[0].text, /one\.example[^]*two\.example/u);
+  const comment = await partedStore(t, { ...PARTED, "https://lists.example/f/two.txt": "! nothing here\n" });
+  await comment.store.update();
+  assert.equal(await comment.store.needsUpdate(), true, "a bare comment is no list");
+});
+
+test("a part that comes back as a web page never replaces the saved one", async t => {
+  const first = await partedStore(t, PARTED);
+  await first.store.update();
+  const later = await partedStore(t, { ...PARTED, "https://lists.example/f/one.txt": "<html>sign in</html>" }, { directory: first.folder });
+  await later.store.update({ force: true });
+  assert.match((await later.store.texts())[0].text, /one\.example/u);
+});
+
+test("parts packed with Squelch are used until newer ones are downloaded", async t => {
+  const packed = await partedStore(t, PARTED);
+  await packed.store.update();
+  const fresh = await partedStore(t, {}, { bundled: packed.folder });
+  assert.match((await fresh.store.texts())[0].text, /one\.example[^]*two\.example/u);
+});
+
+test("the source key changes when any of the files does", async t => {
+  const { store, folder } = await partedStore(t, PARTED);
+  assert.equal(await store.sourceKey(), null, "nothing to build from yet");
+  await store.update();
+  const key = await store.sourceKey();
+  assert.equal(await store.sourceKey(), key);
+  await writeFile(join(folder, "ub+two.txt"), "! Title: two\n||changed.example^\n");
+  assert.notEqual(await store.sourceKey(), key);
 });
